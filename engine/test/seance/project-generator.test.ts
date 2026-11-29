@@ -522,6 +522,12 @@ describe("generateProject: determinism and layout", () => {
     const p = gen(input, TOKEN_ABI, planFor(input, TOKEN_ABI));
     expect(file(p, "src/legacy/LegacyToken.sol")).toBe(input.legacySource);
     expect(file(p, "src/port/PortToken.sol")).toBe(input.portSource);
+    const ft = file(p, "foundry.toml").split("\n");
+    expect(ft.filter((l) => l === "ffi = false")).toHaveLength(1);
+    expect(file(p, "foundry.toml")).not.toMatch(/ffi\s*=\s*true/);
+    expect(ft.filter((l) => l.includes("fs_permissions"))).toEqual([
+      'fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./seance-out" }]',
+    ]);
     expect(file(p, "foundry.toml")).toContain('{ paths = "src/legacy/LegacyToken.sol", version = "=0.4.19" }');
     expect(file(p, "foundry.toml")).toContain('{ paths = "src/port/PortToken.sol", version = "=0.8.28" }');
     expect(file(p, "test/handler/Targets.sol")).toContain('"LegacyToken.sol:Token"');

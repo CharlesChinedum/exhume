@@ -1,0 +1,85 @@
+[
+  {
+    "phase": "build",
+    "cmd": "forge",
+    "args": [
+      "build",
+      "--offline"
+    ]
+  },
+  {
+    "phase": "discovery",
+    "cmd": "forge",
+    "args": [
+      "test",
+      "--offline",
+      "--json",
+      "--match-contract",
+      "^SeanceDiscovery$",
+      "--match-test",
+      "invariant_discovery",
+      "--fuzz-seed",
+      "42"
+    ]
+  },
+  {
+    "phase": "witness",
+    "k": 1,
+    "cmd": "forge",
+    "args": [
+      "test",
+      "--offline",
+      "--json",
+      "--match-contract",
+      "^Witness1$",
+      "--match-test",
+      "invariant_witness",
+      "--fuzz-seed",
+      "42"
+    ]
+  },
+  {
+    "phase": "witness",
+    "k": 2,
+    "cmd": "forge",
+    "args": [
+      "test",
+      "--offline",
+      "--json",
+      "--match-contract",
+      "^Witness2$",
+      "--match-test",
+      "invariant_witness",
+      "--fuzz-seed",
+      "42"
+    ]
+  },
+  {
+    "phase": "replay",
+    "k": 1,
+    "cmd": "forge",
+    "args": [
+      "test",
+      "--offline",
+      "--json",
+      "--match-contract",
+      "^SeanceReplay1$",
+      "--fuzz-seed",
+      "42"
+    ]
+  },
+  {
+    "phase": "replay",
+    "k": 2,
+    "cmd": "forge",
+    "args": [
+      "test",
+      "--offline",
+      "--json",
+      "--match-contract",
+      "^SeanceReplay2$",
+      "--fuzz-seed",
+      "42"
+    ]
+  }
+]

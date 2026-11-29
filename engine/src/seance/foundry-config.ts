@@ -84,6 +84,7 @@ export function renderFoundryToml(opts: FoundryConfigOptions): Result<string> {
     'out = "out"',
     allowPathsToml(forgeStdDir),
     'fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./seance-out" }]',
+    "ffi = false",
     `gas_limit = ${GAS_LIMIT}`,
     "optimizer = false",
     `optimizer_runs = ${defaultOptimizerRuns(runs)}`,

@@ -3,8 +3,7 @@
  * The real-forge run is native when forge, forge-std and solc 0.4.19 are available; otherwise it is skipped
  * (the Docker run is task 15.2).
  */
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,51 +13,13 @@ import { parseRecords } from "../../src/seance/report.js";
 import { createProcessRunner } from "../../src/seance/runner.js";
 import type { CallRecordWire, Finding, SeanceReport, UnshrunkReason } from "../../src/seance/types.js";
 import { UNSHRUNK_REASONS } from "../../src/seance/types.js";
-import { ALLOWANCE_DECREMENT, plantAllowanceBug } from "./planted-bug.js";
+import { plantAllowanceBug } from "./planted-bug.js";
 import { ENGINE, LOCAL_STD, skipReason } from "./template-project.js";
 
 const GRAVEYARD = resolve(ENGINE, "../graveyard");
 const BEC = join(GRAVEYARD, "bec");
 const GOLDEN = readFileSync(join(BEC, "port.golden.sol"), "utf8");
 const A1 = "0x" + "00".repeat(19) + "a1";
-
-// --- plantAllowanceBug ---------------------------------------------------------
-describe("plantAllowanceBug", () => {
-  it("removes exactly the allowance decrement and leaves every other byte alone", () => {
-    const planted = plantAllowanceBug(GOLDEN);
-    const lines = GOLDEN.split("\n");
-    const i = lines.findIndex((l) => l.includes(ALLOWANCE_DECREMENT));
-    expect(i).toBeGreaterThan(0);
-    expect(planted).toBe([...lines.slice(0, i), ...lines.slice(i + 1)].join("\n"));
-    expect(planted).not.toContain(ALLOWANCE_DECREMENT);
-    expect(planted.length).toBe(GOLDEN.length - (lines[i]!.length + 1));
-  });
-
-  it("throws when the pattern is missing or appears twice", () => {
-    expect(() => plantAllowanceBug("contract A {}")).toThrow(/found 0/);
-    expect(() => plantAllowanceBug(GOLDEN + "\n    " + ALLOWANCE_DECREMENT + "\n")).toThrow(/found 2/);
-    expect(() => plantAllowanceBug(plantAllowanceBug(GOLDEN))).toThrow(/found 0/);
-  });
-
-  it("does not modify the golden file", () => {
-    const before = readFileSync(join(BEC, "port.golden.sol"));
-    plantAllowanceBug(GOLDEN);
-    expect(readFileSync(join(BEC, "port.golden.sol")).equals(before)).toBe(true);
-  });
-});
-
-const solcs = listInstalledSolc();
-const compileSkip = spawnSync("forge", ["--version"]).status !== 0 ? "forge is not on PATH" : !solcs.includes("0.8.28") ? "solc 0.8.28 is not installed" : "";
-describe.skipIf(compileSkip !== "")(`planted source compiles (skipped: ${compileSkip})`, () => {
-  it("compiles under solc 0.8.28", () => {
-    const dir = mkdtempSync(join(tmpdir(), "exhume-planted-compile-"));
-    mkdirSync(join(dir, "src"));
-    writeFileSync(join(dir, "src/Port.sol"), plantAllowanceBug(GOLDEN));
-    writeFileSync(join(dir, "foundry.toml"), `[profile.default]\nsolc = "0.8.28"\nsrc = "src"\nout = "out"\ncache_path = "cache"\noffline = true\n`);
-    const r = spawnSync("forge", ["build", "--root", dir], { encoding: "utf8" });
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-  }, 120_000);
-});
 
 // --- checkPlantedBugAcceptance --------------------------------------------------
 const wire = (success: boolean, data = "0x01"): CallRecordWire => ({ success, data, logs: [], stateHash: "0x" + "00".repeat(32) });
@@ -241,6 +202,7 @@ describe("runPlantedBugAcceptance with a stubbed séance", () => {
 });
 
 // --- real forge ------------------------------------------------------------------
+const solcs = listInstalledSolc();
 const skip = skipReason !== "" ? skipReason : !solcs.includes("0.4.19") ? "solc 0.4.19 is not installed" : "";
 
 describe.skipIf(skip !== "")(`Planted_Port_Bug with native forge${skip ? ` (skipped: ${skip})` : ""}`, () => {

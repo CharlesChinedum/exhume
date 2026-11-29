@@ -57,7 +57,46 @@ describe("forge-std-pin", () => {
   });
 });
 
+const FS_PERMISSIONS_LINE =
+  'fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./seance-out" }]';
+
+/** Sandbox invariants: ffi off exactly once, fs_permissions byte-for-byte, nothing wider. */
+function expectSandboxInvariants(text: string): void {
+  const lines = text.split("\n");
+  expect(lines.filter((l) => l === "ffi = false")).toHaveLength(1);
+  expect(lines.filter((l) => /^\s*ffi\s*=/.test(l))).toEqual(["ffi = false"]);
+  expect(text).not.toMatch(/ffi\s*=\s*true/);
+  expect(lines.filter((l) => l === FS_PERMISSIONS_LINE)).toHaveLength(1);
+  expect(lines.filter((l) => l.includes("fs_permissions"))).toEqual([FS_PERMISSIONS_LINE]);
+  expect(text.match(/path = "\.\/[^"]*"/g)).toEqual(['path = "./out"', 'path = "./seance-out"']);
+  // ffi sits in [profile.default], before the next table header.
+  expect(lines.indexOf("ffi = false")).toBeGreaterThan(lines.indexOf("[profile.default]"));
+  expect(lines.indexOf("ffi = false")).toBeLessThan(lines.indexOf("[profile.default.invariant]"));
+  const parsed = toml(text).profile.default;
+  expect(parsed.ffi).toBe(false);
+  expect(parsed.fs_permissions).toEqual([
+    { access: "read", path: "./out" },
+    { access: "read-write", path: "./seance-out" },
+  ]);
+  expect(parsed.invariant).not.toHaveProperty("ffi");
+}
+
 describe("renderFoundryToml", () => {
+  it.each([
+    [{ enabled: false }, false, undefined],
+    [{ enabled: true, runs: 200 }, false, "/opt/forge-std"],
+    [{ enabled: true, runs: 0 }, true, "/srv/a-b/forge_std"],
+    [{ enabled: false }, true, "/x"],
+  ] as const)("sandbox: ffi = false once, exact fs_permissions (%j, share=%s, dir=%s)", (legacyOptimizer, share, dir) => {
+    expectSandboxInvariants(
+      render({
+        legacyOptimizer: { ...legacyOptimizer },
+        portSharesLegacyOptimizer: share,
+        ...(dir !== undefined && { forgeStdDir: dir }),
+      }),
+    );
+  });
+
   it("optimizer disabled: no profile, no min_optimizer_runs, exact legacy pin", () => {
     const text = render();
     const p = toml(text).profile.default;
@@ -179,13 +218,16 @@ describe("renderFoundryToml", () => {
         fc.boolean(),
         fc.oneof(fc.constant(1), fc.constant(0), fc.constant(200), fc.integer({ min: 0, max: 4294967295 })),
         fc.boolean(),
-        (minor, patch, enabled, R, share) => {
+        fc.constantFrom(undefined, "/opt/forge-std", "/srv/fs", "/a/b_c-d/forge-std", "/x"),
+        (minor, patch, enabled, R, share, stdDir) => {
           const v = `0.${minor}.${patch}`;
           const text = render({
             legacySolcVersion: v,
             legacyOptimizer: enabled ? { enabled, runs: R } : { enabled },
             portSharesLegacyOptimizer: share,
+            ...(stdDir !== undefined && { forgeStdDir: stdDir }),
           });
+          expectSandboxInvariants(text);
           const p = toml(text).profile.default;
           const rs = p.compilation_restrictions;
           expect(p.solc).toBeUndefined();

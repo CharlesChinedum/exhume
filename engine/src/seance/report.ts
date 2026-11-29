@@ -232,6 +232,40 @@ export function emptyCounts(): ClassificationCounts {
 }
 
 /**
+ * Finds the replay tail boundary. `starts` are the positions of lines with `idx === 0`. The replay
+ * tail begins at the first line of the (`runs` + 1)-th sequence, `starts[runs]` (the 257th
+ * `idx === 0` line in production). `tailStart` is `idxs.length` when there are `runs` or fewer
+ * sequence starts. Setup lines (`idx === -1`) before that point count as ordinary lines.
+ */
+export function findTailStart(
+  idxs: readonly number[],
+  runs: number,
+): { starts: number[]; tailStart: number } {
+  const starts: number[] = [];
+  idxs.forEach((idx, i) => {
+    if (idx === 0) starts.push(i);
+  });
+  const tailStart = starts.length > runs ? starts[runs]! : idxs.length;
+  return { starts, tailStart };
+}
+
+/**
+ * Creates a stateful predicate for lines in file order. It returns `false` for lines of a sequence
+ * after its first `exorcised` line (that line itself is kept) and resets on `idx === 0`. Setup
+ * lines (`idx === -1`) are always kept and do not change the state.
+ */
+export function createKeptFilter(): (rec: { idx: number; classification: string }) => boolean {
+  let seqDone = false;
+  return (rec) => {
+    if (rec.idx === -1) return true;
+    if (rec.idx === 0) seqDone = false;
+    if (seqDone) return false;
+    if (rec.classification === "exorcised") seqDone = true;
+    return true;
+  };
+}
+
+/**
  * Parses `records.jsonl`, strips and verifies the replay tail, validates idx continuity, and groups
  * and counts the kept records. `runs` is `INVARIANT_RUNS` in production.
  */
@@ -265,11 +299,10 @@ export function parseRecords(jsonl: string, runs: number): Result<ParsedRecords>
   }
 
   // 2. Sequence starts (idx == 0) and the tail boundary.
-  const starts: number[] = [];
-  parsed.forEach((p, i) => {
-    if (p.rec.idx === 0) starts.push(i);
-  });
-  const tailStart = starts.length > runs ? starts[runs]! : parsed.length;
+  const { starts, tailStart } = findTailStart(
+    parsed.map((p) => p.rec.idx),
+    runs,
+  );
   const keptLines = parsed.slice(0, tailStart);
   const tailLines = parsed.slice(tailStart);
 
@@ -302,25 +335,16 @@ export function parseRecords(jsonl: string, runs: number): Result<ParsedRecords>
   const keptSeqIndex: number[] = []; // sequence number per kept record, -1 for setup
   const exorcisedAt: (number | null)[] = [];
   let seq = -1;
-  let seqDone = false;
+  const isKept = createKeptFilter();
   for (const { rec } of keptLines) {
-    if (rec.idx === -1) {
-      kept.push(rec);
-      keptSeqIndex.push(-1);
-      continue;
-    }
     if (rec.idx === 0) {
       seq++;
-      seqDone = false;
       exorcisedAt.push(null);
     }
-    if (seqDone) continue; // after an exorcised record (Requirement 5.3)
+    if (!isKept(rec)) continue; // after an exorcised record (Requirement 5.3)
     kept.push(rec);
-    keptSeqIndex.push(seq);
-    if (rec.classification === "exorcised") {
-      seqDone = true;
-      exorcisedAt[seq] = rec.idx;
-    }
+    keptSeqIndex.push(rec.idx === -1 ? -1 : seq);
+    if (rec.idx !== -1 && rec.classification === "exorcised") exorcisedAt[seq] = rec.idx;
   }
 
   // 6. Ordinals, grouping, counts.

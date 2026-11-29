@@ -387,8 +387,17 @@ export function checkBecAcceptance(report: SeanceReport, opts: BecAcceptanceOpti
 // ---------------------------------------------------------------------------
 
 export interface BecAcceptanceDeps extends Omit<RunnerDeps, "graveyardRoot" | "graveyardName"> {
-  /** Reads `<graveyardRoot>/<name>/` inputs and receives `<graveyardRoot>/<name>/seance-report.json` on success. */
+  /**
+   * Input root: `runBecAcceptance` reads `<graveyardRoot>/<name>/` only from here and never writes into it
+   * unless `outputRoot` is absent (see below). It is not passed to the engine runner, so the runner never writes.
+   */
   graveyardRoot: string;
+  /**
+   * `runBecAcceptance`: where `<outputRoot>/<name>/seance-report.json` is written on success. Absent: it
+   * defaults to `graveyardRoot` (the `accept-bec` CLI behaviour). `runPlantedBugAcceptance` redeclares this
+   * option: there, absent means nothing is written.
+   */
+  outputRoot?: string;
   /** Test seam: replaces `runSeance`. It must keep `tempDir` (records file) in its result. */
   seance?: (input: unknown, deps: RunnerDeps) => Promise<Result<SeanceRunResult>>;
 }
@@ -401,7 +410,8 @@ export interface BecAcceptanceRun {
 
 /**
  * Loads the graveyard entry, runs the séance (without letting `runSeance` write the report), checks
- * acceptance and writes the report only on a pass. A `runSeance` error is returned unchanged. A failed
+ * acceptance and writes the report only on a pass, to `<outputRoot ?? graveyardRoot>/<name>/seance-report.json`.
+ * Input is read only from `deps.graveyardRoot`. A `runSeance` error is returned unchanged. A failed
  * acceptance returns `ACCEPTANCE_FAILED` and leaves any existing report untouched.
  */
 export async function runBecAcceptance(
@@ -414,7 +424,7 @@ export async function runBecAcceptance(
     ...(opts.timeoutSeconds !== undefined && { timeoutSeconds: opts.timeoutSeconds }),
   });
   if (!input.ok) return input;
-  const { graveyardRoot, seance, ...rest } = deps;
+  const { graveyardRoot, outputRoot, seance, ...rest } = deps;
   const run = await (seance ?? runSeance)(input.value, { ...rest, keepTempOnSuccess: true });
   if (!run.ok) return run;
   const { report, tempDir } = run.value;
@@ -437,7 +447,7 @@ export async function runBecAcceptance(
       deriveSenderLegacyBalance(parsed.value.setupRecords, finding, opts.initialSupply !== undefined ? { initialSupply: opts.initialSupply } : {}),
   });
   if (!checked.ok) return checked;
-  const written = await writeReportAtomic(graveyardRoot, name, report);
+  const written = await writeReportAtomic(outputRoot ?? graveyardRoot, name, report);
   if (!written.ok) return written;
   return ok({ summary: checked.value, report, reportPath: written.value.path });
 }

@@ -5,22 +5,27 @@
  * (the `seance` dependency) for the write and no-overwrite behaviour, and with the real native forge
  * run into a TEMP graveyard root (the repo's graveyard/bec is not touched; task 13.3 stores the real report).
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { join, relative, resolve, sep } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   BEC_FUZZ_BUDGET,
   checkBecAcceptance,
   decodeBatchTransfer,
   deriveSenderLegacyBalance,
   runBecAcceptance,
+  runPlantedBugAcceptance,
   type BecAcceptanceDeps,
+  type PlantedBugDeps,
 } from "../../src/seance/acceptance.js";
+import { plantAllowanceBug } from "../../src/seance/planting.js";
 import { listInstalledSolc } from "../../src/seance/bytecode.js";
 import { selectorOf } from "../../src/seance/keccak.js";
 import { parseRecords, parseReport, serializeReport } from "../../src/seance/report.js";
-import { createProcessRunner } from "../../src/seance/runner.js";
+import { createProcessRunner, type RunnerDeps } from "../../src/seance/runner.js";
 import type { Finding, RecordLine, SeanceReport, UnshrunkReason } from "../../src/seance/types.js";
 import { UNSHRUNK_REASONS } from "../../src/seance/types.js";
 import { ENGINE, LOCAL_STD, skipReason } from "./template-project.js";
@@ -294,6 +299,40 @@ describe("records-derived inputs", () => {
 // --- runBecAcceptance --------------------------------------------------------
 const BEC = resolve(ENGINE, "../graveyard/bec");
 
+/** Task 4.2 helpers: hash every file and list every directory of a tree, keyed by relative path. */
+function snapshotTree(root: string): Map<string, string> {
+  const m = new Map<string, string>();
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = join(dir, e.name);
+      const rel = relative(root, p).split(sep).join("/");
+      if (e.isDirectory()) {
+        m.set(rel + "/", "dir");
+        walk(p);
+      } else if (e.isSymbolicLink()) {
+        m.set(rel, "symlink:" + readlinkSync(p));
+      } else {
+        m.set(rel, createHash("sha256").update(readFileSync(p)).digest("hex"));
+      }
+    }
+  };
+  walk(root);
+  return m;
+}
+const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+const scratch: string[] = [];
+const locked: string[] = [];
+/** chmod -R a-w, so a write attempt into the tree fails loudly. Skipped as root (root ignores mode bits). */
+function lockReadOnly(root: string): void {
+  if (isRoot) return;
+  execFileSync("chmod", ["-R", "a-w", root]);
+  locked.push(root);
+}
+afterEach(() => {
+  for (const d of locked.splice(0)) execFileSync("chmod", ["-R", "u+w", d]);
+  for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
 function tempGraveyard(): string {
   const root = mkdtempSync(join(tmpdir(), "exhume-accept-grave-"));
   // A real seance-report.json (the Docker acceptance run, task 13.3) must not leak into the temp copy.
@@ -335,6 +374,46 @@ describe("runBecAcceptance with a stubbed séance", () => {
     expect(existsSync(deps.tempDirs[0]!)).toBe(false);
   });
 
+  it("with outputRoot: writes <outputRoot>/bec/seance-report.json and leaves the READ-ONLY input graveyard byte-identical", async () => {
+    const root = tempGraveyard();
+    const out = mkdtempSync(join(tmpdir(), "exhume-accept-out-"));
+    scratch.push(out);
+    const before = snapshotTree(root);
+    lockReadOnly(root);
+    let seen: Record<string, unknown> = {};
+    const base = stubDeps(root, stubReport(), stubLines());
+    const deps = {
+      ...base,
+      outputRoot: out,
+      seance: async (input: unknown, d: RunnerDeps) => {
+        seen = { ...d };
+        return base.seance!(input, d);
+      },
+    };
+    const r = await runBecAcceptance(deps);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.reportPath).toBe(join(out, "bec", "seance-report.json"));
+    expect(readFileSync(join(out, "bec", "seance-report.json"), "utf8")).toBe(serializeReport(stubReport()));
+    expect([...snapshotTree(out).keys()].filter((k) => !k.endsWith("/"))).toEqual(["bec/seance-report.json"]);
+    expect(existsSync(join(root, "bec", "seance-report.json"))).toBe(false);
+    expect(snapshotTree(root)).toEqual(before); // same files, same hashes, no new files or directories
+    expect("graveyardRoot" in seen).toBe(false);
+    expect("outputRoot" in seen).toBe(false);
+  });
+
+  it("without outputRoot: the report is written into the input graveyard as before (and only that file is added)", async () => {
+    const root = tempGraveyard();
+    const before = snapshotTree(root);
+    const r = await runBecAcceptance(stubDeps(root, stubReport(), stubLines()));
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.reportPath).toBe(join(root, "bec", "seance-report.json"));
+    expect(readFileSync(r.value.reportPath, "utf8")).toBe(serializeReport(stubReport()));
+    const after = snapshotTree(root);
+    const added = [...after.keys()].filter((k) => !before.has(k));
+    expect(added).toEqual(["bec/seance-report.json"]);
+    for (const [k, v] of before) expect(after.get(k)).toBe(v);
+  });
+
   it("returns ACCEPTANCE_FAILED and leaves an existing report byte-identical", async () => {
     const root = tempGraveyard();
     const path = join(root, "bec", "seance-report.json");
@@ -368,6 +447,78 @@ describe("runBecAcceptance with a stubbed séance", () => {
     const r = await runBecAcceptance({ graveyardRoot: root, runner: createProcessRunner(), now: Date.now, tmpRoot: tmpdir(), solcInstalled: [] });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.code).toBe("SOLC_MISSING");
+  });
+});
+
+// --- runPlantedBugAcceptance: input graveyard never written (task 4.2) ----------
+const PLANTED_WIRE = { success: true, data: "0x01", logs: [], stateHash: "0x" + "00".repeat(32) };
+const plantedFinding = {
+  function: "transferFrom",
+  classification: "port-bug",
+  calldata: "0x23b872dd" + "00".repeat(96),
+  sender: A1,
+  value: "0",
+  precedingCalls: [{ function: "approve", calldata: "0x095ea7b3", sender: A1, value: "0" }],
+  originalLength: 9,
+  site: "unattributed",
+  legacy: PLANTED_WIRE,
+  port: PLANTED_WIRE,
+  differingFields: ["state.allowance(1,2)"],
+} as Finding;
+const plantedReport = (): SeanceReport => ({
+  ...report(),
+  counts: { match: 94, "reason-modernised": 4, exorcised: 1, "port-bug": 1 },
+  firstExorcismFuzzOrdinal: null,
+  exorcisms: [],
+  portBugs: [plantedFinding],
+  sequenceResults: { total: 3, endedExorcised: 0, exorcisedAtIndex: [] },
+  shrinking: { witnessCap: 10, pairsFound: 1, pairsSetup: 0, pairsShrunk: 1, pairsUnshrunk: 0, pairsOverCap: 0, deadlineReached: false },
+});
+
+describe("runPlantedBugAcceptance never writes the input graveyard", () => {
+  function plantedDeps(root: string, tmp: string, outputRoot?: string): PlantedBugDeps {
+    return {
+      graveyardRoot: root,
+      ...(outputRoot !== undefined && { outputRoot }),
+      runner: createProcessRunner(),
+      now: Date.now,
+      tmpRoot: tmp,
+      seance: async () => ({ ok: true, value: { report: plantedReport() } }),
+    };
+  }
+  const dir = (p: string): string => {
+    const d = mkdtempSync(join(tmpdir(), p));
+    scratch.push(d);
+    return d;
+  };
+
+  it("outputRoot unset: nothing is written anywhere (input graveyard read-only, output and tmp dirs stay empty)", async () => {
+    const root = tempGraveyard();
+    const tmp = dir("exhume-planted-tmp-");
+    const bystander = dir("exhume-planted-bystander-");
+    const before = snapshotTree(root);
+    lockReadOnly(root);
+    const r = await runPlantedBugAcceptance(plantedDeps(root, tmp), { plant: plantAllowanceBug });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.reportPath).toBeUndefined();
+    expect(snapshotTree(root)).toEqual(before);
+    expect([...snapshotTree(tmp)]).toEqual([]);
+    expect([...snapshotTree(bystander)]).toEqual([]);
+  });
+
+  it("outputRoot set: written only under <outputRoot>/bec-planted, input graveyard read-only and unchanged", async () => {
+    const root = tempGraveyard();
+    const tmp = dir("exhume-planted-tmp-");
+    const out = dir("exhume-planted-out-");
+    const before = snapshotTree(root);
+    lockReadOnly(root);
+    const r = await runPlantedBugAcceptance(plantedDeps(root, tmp, out), { plant: plantAllowanceBug });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.reportPath).toBe(join(out, "bec-planted", "seance-report.json"));
+    expect(parseReport(readFileSync(r.value.reportPath!, "utf8")).ok).toBe(true);
+    expect([...snapshotTree(out).keys()].filter((k) => !k.endsWith("/"))).toEqual(["bec-planted/seance-report.json"]);
+    expect(snapshotTree(root)).toEqual(before);
+    expect([...snapshotTree(tmp)]).toEqual([]);
   });
 });
 
