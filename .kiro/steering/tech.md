@@ -5,7 +5,7 @@ inclusion: always
 # Tech stack
 
 - **Monorepo**: pnpm workspace.
-- **Language/runtime**: TypeScript in strict mode on Node 22.
+- **Language/runtime**: TypeScript in strict mode on Node 24.
 - **Tests**: vitest, plus fast-check for property-based tests.
 - **Solidity tooling**: Foundry for compiling and fuzzing.
   - Legacy files are pinned to their original solc version with `compilation_restrictions`.
