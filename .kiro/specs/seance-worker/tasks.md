@@ -11,7 +11,8 @@ The plan has three parts, and the order is mandatory.
 Notes that apply to the whole plan:
 
 - **The Worker runs the engine in-process.** It calls `runSeance` from `engine/src/seance/index.ts` inside the Worker's Node process and passes its own `ProcessRunner` as `opts.runner`. There is no child Node process (Requirement 26.6).
-- **Fly tasks need the user.** Tasks 10.1, 10.2, 28.1, and 28.2 run `fly` commands. They need the user's Fly account and authentication: `flyctl` logged in (`fly auth whoami`), an organisation, the app names, and the payment-card status of the organisation (Assumption A6). If any of these is missing, the task stops and asks the user. It never guesses an app name, never creates an organisation, and never changes billing. The measurement app `exhume-seance-measure` is throwaway and is destroyed after the findings file is committed (DD3, Requirement 27.8).
+- **Fly tasks need the user.** The automation harness blocks `fly` commands, so the user runs every `fly` step of tasks 10.1, 10.2, 28.1, and 28.2. The automation does only the file work and reads the output the user pastes back. The steps need the user's Fly account: `flyctl` logged in (`fly auth whoami`), an organisation, the app names, and the payment-card status of the organisation (Assumption A6). If any of these is missing, the task stops and asks the user. It never guesses an app name, never creates an organisation, and never changes billing.
+- **Fly build paths.** Fly resolves `[build] dockerfile` and `ignorefile` relative to the folder of the TOML file, even for absolute paths. Both TOML files are in `worker/`, so they use `dockerfile = "Dockerfile"` and `ignorefile = "Dockerfile.dockerignore"`. Every deploy runs from the repository root as `fly deploy . --config worker/<file>.toml --ha=false`, so the build context is the repository root. The measurement app `exhume-measure` is throwaway and is destroyed after the findings file is committed (DD3, Requirement 27.8).
 - **Measurement failure means ask the user.** If the Measurement Run shows an OOM kill, a wall time over 300 s, or peak memory plus swap use over 1,024 MB (Requirement 27.5), the work stops and the user decides (Requirement 27.6). The agent never selects a 1 GB Machine on its own. Everything under `worker/src` stays unwritten until the user answers.
 - Local Docker runs of the `measure` image (task 8.3) emulate linux/amd64 on Apple Silicon. They prove that the toolchain permissions and the bundle layout work as uid 10001. They are **not** the Measurement Run and their timings and memory figures are not recorded as measurement results.
 - Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, fast-check). The Worker follows the engine's test conventions (tests in `worker/test/`, engine tests in `engine/test/seance/`).
@@ -21,122 +22,126 @@ Notes that apply to the whole plan:
 
 ## Tasks
 
-- [ ] 1. Engine: write `ffi = false` explicitly in the generated `foundry.toml`
-  - [ ] 1.1 Emit `ffi = false` from `renderFoundryToml`
+- [x] 1. Engine: write `ffi = false` explicitly in the generated `foundry.toml`
+  - [x] 1.1 Emit `ffi = false` from `renderFoundryToml`
     - In `engine/src/seance/foundry-config.ts`, add the line `ffi = false` to the `[profile.default]` section, next to `fs_permissions`.
     - Keep `fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./seance-out" }]` byte for byte, and add no other path.
     - _Requirements: 15.1, 15.2, 26.7_
 
-  - [ ] 1.2 Update the tests that assert exact `foundry.toml` text
+  - [x] 1.2 Update the tests that assert exact `foundry.toml` text
     - Update `engine/test/seance/foundry-config.test.ts` and `engine/test/seance/project-generator.test.ts` (and any other exact-text or snapshot test that fails). Add an assertion that `ffi = false` is present exactly once and that `fs_permissions` is unchanged.
     - Run `pnpm --filter engine exec vitest --run test/seance/foundry-config.test.ts test/seance/project-generator.test.ts`.
     - _Requirements: 15.1, 15.2_
 
-- [ ] 2. Engine: shared replay-tail helpers for `parseRecords` and live progress
-  - [ ] 2.1 Extract `findTailStart` and `createKeptFilter` in `engine/src/seance/report.ts`
+- [x] 2. Engine: shared replay-tail helpers for `parseRecords` and live progress
+  - [x] 2.1 Extract `findTailStart` and `createKeptFilter` in `engine/src/seance/report.ts`
     - Add `export function findTailStart(idxs: readonly number[], runs: number): { starts: number[]; tailStart: number }` exactly as in the design (DD4): `starts` are the positions of lines with `idx === 0`, and `tailStart` is `starts[runs]` or `idxs.length` when no tail exists.
     - Add `export function createKeptFilter(): (rec: { idx: number; classification: string }) => boolean`, a stateful predicate that returns `false` for the lines of a sequence after its first `exorcised` line and resets on `idx === 0` (the rule of `parseRecords` step 5, `seqDone`).
     - Refactor `parseRecords` step 2 to use `findTailStart` and step 5 to use `createKeptFilter`. Behaviour must not change: every existing test in `engine/test/seance/report.records.test.ts`, `report.findings.test.ts`, `report.exorcism.property.test.ts`, and `acceptance.test.ts` must still pass unchanged.
     - Do not edit `index.ts` here. Task 3.2 exports both helpers.
     - _Requirements: 8.18, 26.9_
 
-  - [ ] 2.2 Write engine tests for the two helpers
+  - [x] 2.2 Write engine tests for the two helpers
     - New file `engine/test/seance/report.tail.test.ts`. Unit tests: no tail (`tailStart === idxs.length`), the boundary at the `runs + 1`-th `idx === 0` line, `runs = 3` with a repeated last sequence, empty input, setup lines (`idx === -1`) before the first sequence.
     - fast-check property: for any generated record file, the lines that `parseRecords` keeps equal the lines before `tailStart` after `createKeptFilter` is applied (this is the engine-side basis of Property 11).
     - _Requirements: 8.18, 8.19, 26.9_
 
-- [ ] 3. Engine: planting function and public exports
-  - [ ] 3.1 Move `plantAllowanceBug` into `engine/src`
+- [x] 3. Engine: planting function and public exports
+  - [x] 3.1 Move `plantAllowanceBug` into `engine/src`
     - Create `engine/src/seance/planting.ts` with `ALLOWANCE_DECREMENT` and `plantAllowanceBug(portSource)` copied from `engine/test/seance/planted-bug.ts` (same behaviour: it throws unless the statement occurs exactly once, and it removes the statement and the line it sits on).
     - Reduce `engine/test/seance/planted-bug.ts` to a thin re-export from `../../src/seance/planting.js`, so `planted-bug.test.ts` and `planted-bug.docker.test.ts` keep working unchanged.
     - Do not edit `index.ts` here. Task 3.2 exports the function.
     - _Requirements: 2.2, 2.3, 26.2_
 
-  - [ ] 3.2 Export the Worker's engine surface from `index.ts` and test it
+  - [x] 3.2 Export the Worker's engine surface from `index.ts` and test it
     - In `engine/src/seance/index.ts` add the exports `findTailStart`, `createKeptFilter`, `parseRecords` (from `report.js`), `plantAllowanceBug` (from `planting.js`), `checkPlantedBugAcceptance`, `deriveSenderLegacyBalance`, `runPlantedBugAcceptance`, and the types `ProcessRunOptions` and `ProcessResult` (from `process-runner.js`). `checkBecAcceptance`, `validateReport`, `parseReport`, `serializeReport`, `seanceReportSchema`, `SEANCE_ERROR_CODES`, `loadGraveyardInput`, `runSeance`, `createProcessRunner`, and `ProcessRunner` are already exported and stay.
     - New test `engine/test/seance/index.exports.test.ts`: import each name from `../../src/seance/index.js` and assert it is a function (or defined). This pins the surface the Worker may import.
     - _Requirements: 26.1, 26.2, 26.9_
 
-- [ ] 4. Engine: separate output root for the acceptance runners
-  - [ ] 4.1 Add `outputRoot` to `runBecAcceptance`
+- [x] 4. Engine: separate output root for the acceptance runners
+  - [x] 4.1 Add `outputRoot` to `runBecAcceptance`
     - In `engine/src/seance/acceptance.ts`, add `outputRoot?: string` to `BecAcceptanceDeps`, defaulting to `graveyardRoot` so the CLI command `accept-bec` keeps its behaviour. Write the report with `writeReportAtomic(outputRoot ?? graveyardRoot, name, report)`. Input is read only from `graveyardRoot`.
     - `runPlantedBugAcceptance` already has `outputRoot` and never writes into `graveyardRoot`. Keep that, and document both options in the doc comments.
     - _Requirements: 15.5, 26.3_
 
-  - [ ] 4.2 Test that the input graveyard is never written
+  - [x] 4.2 Test that the input graveyard is never written
     - In `engine/test/seance/acceptance.test.ts` (use the `seance` test seam, no forge needed), add tests: with `outputRoot` set, the report appears under `<outputRoot>/bec/seance-report.json` and the input graveyard directory is byte-identical before and after; without `outputRoot`, the old behaviour is unchanged. Repeat the no-write check for `runPlantedBugAcceptance` with `outputRoot` unset (nothing written anywhere).
     - _Requirements: 2.4, 26.3_
 
-- [ ] 5. Engine: pin the `opts.runner` seam and the argv shapes
-  - [ ] 5.1 Record the argv sequence of a fake-runner run
+- [x] 5. Engine: pin the `opts.runner` seam and the argv shapes
+  - [x] 5.1 Record the argv sequence of a fake-runner run
     - New test `engine/test/seance/entry.argv.test.ts`. Call `runSeance(input, { runner })` (the Entry_Point) with a fake `ProcessRunner` that records `{ cmd, args }` of every call and returns canned forge results (reuse the fakes of `entry.test.ts` and `runner.run.test.ts`). Assert that the Entry_Point accepts `opts.runner` and passes it through `resolveDeps` to the Runner.
     - Assert the recorded argv sequence: `["build", "--offline", ...]`; discovery `["test", "--match-contract", "^SeanceDiscovery$", ...]`; witness `["test", ..., "^Witness<k>$", ...]`; replay `["test", ..., "^SeanceReplay<k>$", ...]`, for k from 1 (use an input that yields at least one exorcism or port-bug finding so witness and replay run).
     - Write the recorded argv arrays (only `args`) to `engine/test/fixtures/argv/phases.json`, regenerated by the test when `UPDATE_FIXTURES=1`, and compared otherwise. The Worker's contract test (task 17.2) reads this file.
     - _Requirements: 8.16, 26.4, 26.6_
 
-- [ ] 6. Checkpoint - Part A complete
+- [x] 6. Checkpoint - Part A complete
   - Run `pnpm --filter engine exec tsc --noEmit` and the full engine suite `pnpm --filter engine exec vitest --run`. Both must pass. Docker-only tests may stay skipped as before.
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 7. Worker package scaffolding
-  - [ ] 7.1 Create the `@exhume/worker` package
+- [x] 7. Worker package scaffolding
+  - [x] 7.1 Create the `@exhume/worker` package
     - Create `worker/package.json`: `name` `@exhume/worker`, `private` true, `type` `module`, `engines.node` `>=24 <25`, no runtime dependencies (the engine is bundled from its source by esbuild, and `node:http` is built in), devDependencies `esbuild`, `typescript`, `vitest`, `fast-check`, `@types/node` at the versions that `engine/package.json` uses. Scripts: `typecheck` (`tsc --noEmit`), `test` (`vitest --run`), `bundle` (added in task 24.1).
     - Create `worker/tsconfig.json` (strict, `module` and `moduleResolution` `NodeNext`, `target` ES2023, `resolveJsonModule`, includes `src` and `test`) following `engine/tsconfig.json`. Create `worker/vitest.config.ts` (include `test/**/*.test.ts`, exclude `test/integration/**`, which task 25 runs separately).
     - Add `worker` to `pnpm-workspace.yaml` `packages` and run `pnpm install`.
     - Scaffolding only: no file under `worker/src` yet.
     - _Requirements: 20.12, 24.14_
 
-- [ ] 8. Worker Dockerfile: toolchain, bundle, and measure stages
-  - [ ] 8.1 Toolchain check script, fixture, and ignore file
+- [x] 8. Worker Dockerfile: toolchain, bundle, and measure stages
+  - [x] 8.1 Toolchain check script, fixture, and ignore file
     - Create `worker/docker/check-toolchain.sh` as described in the design: explicit failure flags (no `set -e` with `!`), checks `forge` on `PATH`, readable, executable, not writable; `solc-0.4.19` and `solc-0.8.28` under `$HOME/.svm/<v>/` or `$HOME/.local/share/svm/<v>/`, readable, executable, not writable (prints the path found); `/opt/forge-std/src/Test.sol` readable and `/opt/forge-std` not writable; `touch /home/exhume/.probe` must fail. Exit non-zero if any check failed.
     - Create `worker/docker/fixture/`: `foundry.toml` with the same remapping, `allow_paths`, and `compilation_restrictions` form as `engine/src/seance/foundry-config.ts` (including `ffi = false`), one 0.8.28 contract, one 0.4.19 contract, one test that imports forge-std from `SEANCE_FORGE_STD_DIR`.
     - Create `worker/Dockerfile.dockerignore` excluding `.git`, every `node_modules`, `engine/test/docker/.cache`, `.kiro`, `web/`, and `.env*`, and keeping `engine/`, `worker/`, `graveyard/bec/`, and the root manifests.
     - _Requirements: 14.2, 14.3, 20.4, 20.13, 20.15, 27.15_
 
-  - [ ] 8.2 Write `worker/Dockerfile` with the `toolchain`, `bundle`, `measure`, and `runtime` stages
+  - [x] 8.2 Write `worker/Dockerfile` with the `toolchain`, `bundle`, `measure`, and `runtime` stages
     - Write the stages in the order of the design: `toolchain` first, then `bundle`, `measure`, `runtime` (last, so it is the default target). The apt line, `foundryup` install with the version check, forge-std clone and pin, and the solc warm build with its two `grep` assertions are verbatim from `engine/test/docker/Dockerfile.seance`, including `git` (DD2). The user `exhume` (uid and gid 10001, home `/home/exhume`) is created first, `HOME=/home/exhume` is set, installs run as that user, then `chown -R root:root` and `chmod -R go-w,a+rX` make the toolchain root-owned (DD5). `check-toolchain.sh` and `forge build --offline` plus `forge test --offline` on the fixture run as uid 10001, and any failure fails the build.
     - `bundle` stage: install pnpm 11.25.0, `pnpm install --frozen-lockfile`, bundle `worker/src/main.ts` to `dist/server.js` only when it exists (task 24.1 adds it; until then the stage bundles only the engine CLI) and `engine/src/seance/cli.ts` to `dist/cli.js`, both ESM with the `createRequire` banner. Copy `engine/src/seance/templates/.` to `dist/templates/`. Fail the build if any of `Handler.sol`, `Classifier.sol`, `Seance.t.sol`, `Witness.t.sol`, `Replay.t.sol` or `dist/cli.js` is missing, if `diff -r` of the template directories differs, or if `node dist/cli.js --help` fails (DD6). JSON schemas are bundled with `type: "json"`, not copied.
     - `measure` target (DD7): `FROM toolchain`, copy `graveyard/bec/`, `dist/cli.js`, `dist/templates/`, and `worker/measure/measure.sh` root-owned, `chmod 0755` the script, re-check the templates, `USER exhume`, no `ENTRYPOINT` and no `CMD`.
     - `runtime` target: written now as specified in the design, completed and verified in task 24.
     - _Requirements: 14.1, 14.2, 14.3, 20.1, 20.3, 20.12, 20.13, 20.14, 20.15, 20.16, 20.17, 27.9_
 
-  - [ ] 8.3 Verify the image locally as uid 10001 (not the measurement)
+  - [x] 8.3 Verify the image locally as uid 10001 (not the measurement)
     - Run `docker build --platform linux/amd64 --target measure -f worker/Dockerfile -t exhume-measure .`. The build itself runs `check-toolchain.sh` and the fixture `forge build` and `forge test` as uid 10001.
     - Run `docker run --rm --platform linux/amd64 --user 10001 exhume-measure bash -c 'cp -r /app/graveyard /tmp/gy && cd /tmp && time node /app/dist/cli.js run --graveyard bec --graveyard-root /tmp/gy --tmp-root /tmp'` and require exit 0 and a valid report. This proves that forge, solc, and forge-std work for uid 10001 without write access and that the bundled CLI finds `dist/templates/`.
     - Record the outcome in `worker/findings/local-image-check.md` with the sentence "This is an emulated local run and is not the Measurement Run." Do not copy its timing into `fly-512mb-measurement.md`.
     - If the build or run fails because svm puts solc in a different root or `forge` needs a writable directory under `HOME`, fix the Dockerfile as the design describes (open exactly one directory) and record the path.
     - _Requirements: 14.1, 14.2, 20.3, 20.13, 20.15, 20.16, 27.15_
 
-- [ ] 9. Measurement artefacts
-  - [ ] 9.1 Create `worker/fly.measure.toml`
-    - Content as in the design: `app = "exhume-seance-measure"`, `primary_region = "iad"`, top-level `swap_size_mb = 512`, `[build]` with `dockerfile = "worker/Dockerfile"`, `build-target = "measure"`, `ignorefile = "worker/Dockerfile.dockerignore"`, `[processes] app = "sleep infinity"`, `[[vm]]` `size = "shared-cpu-1x"` `memory = "512mb"`. No `[http_service]` and no `[[services]]`.
+- [x] 9. Measurement artefacts
+  - [x] 9.1 Create `worker/fly.measure.toml`
+    - Fly resolves `[build] dockerfile` and `ignorefile` relative to the folder of the TOML file, even when the path is absolute. Both files live in `worker/`, next to `fly.measure.toml`, so the values are the bare names `Dockerfile` and `Dockerfile.dockerignore`. The build context is the repository root, because the deploy command is run from the root (see 10.1).
+    - Content as in the design: `app = "exhume-measure"`, `primary_region = "iad"`, top-level `swap_size_mb = 512`, `[build]` with `dockerfile = "Dockerfile"`, `build-target = "measure"`, `ignorefile = "Dockerfile.dockerignore"`, `[processes] app = "sleep infinity"`, `[[vm]]` `size = "shared-cpu-1x"` `memory = "512mb"`. No `[http_service]` and no `[[services]]`.
     - _Requirements: 27.2, 27.10_
 
-  - [ ] 9.2 Write `worker/measure/measure.sh`
+  - [x] 9.2 Write `worker/measure/measure.sh`
     - Follow the design sketch: refuse to run unless `id -u` is 10001; export `HOME=/home/exhume`, `PATH` with `/home/exhume/.foundry/bin`, `SEANCE_FORGE_STD_DIR=/opt/forge-std`; unset `SVM_HOME` and `XDG_DATA_HOME`; copy `/app/graveyard` to `/tmp/gy`; print `machine_uptime_s` from `/proc/uptime`; run `/opt/check-toolchain.sh` and check the five template files; run the sampler in the background; run the séance with the bash `time` keyword (`TIMEFORMAT='wall_s=%R user_s=%U sys_s=%S'`); print `cli_exit`; stop the sampler and print the summary.
     - The sampler reads `/proc/meminfo` every 0.5 s and keeps the minimum `MemAvailable` and minimum `SwapFree`, and reads `VmHWM` from `/proc/<pid>/status` for each process whose `comm` is `forge`, `solc*`, or `node`. It must not read `/sys/fs/cgroup/memory.peak`. Put the parsing functions in a sourced file `worker/measure/sampler-lib.sh` so they can be tested on canned input. The summary prints `peak_memory_mb` (`MemTotal` minus min `MemAvailable`) and `swap_used_mb` (`SwapTotal` minus min `SwapFree`).
     - _Requirements: 27.3, 27.4, 27.11, 27.12, 27.13, 27.14, 27.15_
 
-  - [ ] 9.3 Test the sampler parsing on canned `/proc` samples
+  - [x] 9.3 Test the sampler parsing on canned `/proc` samples
     - New `worker/test/measure.sampler.test.ts` (vitest, runs `bash` on `sampler-lib.sh` with files under `worker/test/fixtures/proc/`): canned `/proc/meminfo` samples give the right minimum `MemAvailable`, minimum `SwapFree`, peak memory, and swap use; canned `/proc/<pid>/status` files give `VmHWM` and are selected only for `forge`, `solc*`, and `node`; a missing or truncated file is skipped without failing. Skip the test when `bash` is not available.
     - _Requirements: 27.13, 27.14_
 
-- [ ] 10. Fly measurement (needs the user's Fly account)
-  - Tasks 10.1 and 10.2 run `fly` commands. Before the first command run `fly auth whoami`. If `flyctl` is missing or not logged in, or the organisation or the payment-card status is unknown, **stop and ask the user**. The app `exhume-seance-measure` is throwaway.
-  - [ ] 10.1 Deploy the throwaway app and run the measurement
-    - Ask the user to confirm the Fly organisation. Run `fly apps create exhume-seance-measure --org <org>` and `fly deploy --config worker/fly.measure.toml --ha=false` from the repository root. If the build context or Dockerfile path is not resolved, use `fly deploy . --config worker/fly.measure.toml --dockerfile worker/Dockerfile --ha=false` (design, Deviations). Verify with `fly machine status` that one Machine runs as `shared-cpu-1x`, 512 MB.
-    - Wait at least 15 minutes after the Machine is `started` (Requirement 27.3). Run `fly ssh console --app exhume-seance-measure --user exhume --command /app/measure.sh`. If `--user` is not honoured, open a root session and run `runuser -u exhume -- /app/measure.sh`. Save the full output.
-    - As root run `fly ssh console --app exhume-seance-measure --command "dmesg | grep -iE 'out of memory|oom-kill|killed process'"`. If `dmesg` is unavailable, note that and rely on `cli_exit`, a `Killed` line in `stderr.txt`, and exit status 137.
+- [x] 10. Fly measurement (needs the user's Fly account)
+  - Tasks 10.1 and 10.2 involve `fly` commands, and the harness blocks them, so the user runs them. The user has already run the measurement (see 10.2). If `flyctl` is not logged in, or the organisation or the payment-card status is unknown, **stop and ask the user**. The app `exhume-measure` is throwaway.
+  - [x] 10.1 Deploy the throwaway app and run the measurement
+    - The app `exhume-measure` already exists in the personal organization (created by the user). Do not run `fly apps create`. Deploy from the repository root with `fly deploy . --config worker/fly.measure.toml --ha=false`. The Dockerfile and ignore file come from the `[build]` section of the TOML, resolved relative to `worker/`. Do not pass a `--dockerfile` flag. Verify with `fly machine status` that one Machine runs as `shared-cpu-1x`, 512 MB.
+    - Check that swap is active with `fly ssh console -a exhume-measure -C "cat /proc/meminfo"`. `SwapTotal` must be about 512 MB. If it is not, stop and ask the user.
+    - Wait at least 15 minutes after the Machine is `started` (Requirement 27.3). Run the measurement as uid 10001 with `fly ssh console -a exhume-measure -u exhume -C "/app/measure.sh"`. If `-u` is not honoured, open a root session and run `runuser -u exhume -- /app/measure.sh`. Save the full output.
+    - Capture dmesg as root (no `-u`): `fly ssh console -a exhume-measure -C "dmesg | grep -iE 'out of memory|oom-kill|killed process'"`. If `dmesg` is unavailable, note that and rely on `cli_exit`, a `Killed` line in `stderr.txt`, and exit status 137.
     - _Requirements: 27.1, 27.2, 27.3, 27.10, 27.11, 27.13, 27.15_
 
-  - [ ] 10.2 Write the findings file, commit it, and destroy the throwaway app
-    - Write `worker/findings/fly-512mb-measurement.md` in the shape of the design: date and commit, machine, uptime at the start, run-as user, wall time, CPU seconds (user plus system), peak memory (`MemTotal` minus min `MemAvailable`), swap use (`SwapTotal` minus min `SwapFree`), per-process `VmHWM`, OOM kill observed (and whether `dmesg` was available), toolchain permission checks (forge, solc 0.4.19, solc 0.8.28, forge-std readable and executable, not writable), templates present at `dist/templates/` (5 files), the svm location of solc, and the result lines.
+  - [x] 10.2 Write the findings file, show it to the user, commit it, and have the user destroy the throwaway app
+    - **Status: the user has already run the measurement.** The raw output is saved in `worker/findings/fly-512mb-measurement.raw.txt`. The user reports the result as **PASS**: wall time 40.1 s, CPU 30.4 s, peak memory 308 MB of 462 MB usable, swap use 0, no OOM kill, 7,466 calls, 203 exorcised, 0 port bugs, `firstExorcismFuzzOrdinal` 50. The automation does not rerun the measurement and does not run any `fly` command.
+    - The work of this task is: read the raw capture, write `worker/findings/fly-512mb-measurement.md` from it (check the figures above against the raw text and report any difference to the user), and show the file to the user BEFORE any commit. It has the shape of the design: date and commit, machine, uptime at the start, run-as user, wall time, CPU seconds (user plus system), peak memory (`MemTotal` minus min `MemAvailable`), swap use (`SwapTotal` minus min `SwapFree`), per-process `VmHWM`, OOM kill observed (and whether `dmesg` was available), toolchain permission checks (forge, solc 0.4.19, solc 0.8.28, forge-std readable and executable, not writable), templates present at `dist/templates/` (5 files), the svm location of solc, and the result lines.
     - Apply the rule of Requirement 27.5. **Time**: pass if wall time is at most 300 s. **Memory**: pass if no process was OOM-killed and peak memory plus swap use is at most 1,024 MB. Anything else is fail.
-    - Commit the findings file (`git add worker/findings/fly-512mb-measurement.md` and commit). Only after the commit run `fly apps destroy exhume-seance-measure` (DD3, Requirement 27.8). If the user has not confirmed the destroy, ask first.
+    - Commit the findings file (`git add worker/findings/fly-512mb-measurement.md worker/findings/fly-512mb-measurement.raw.txt` and commit) only after the user has seen it.
+    - The destroy of the throwaway app (DD3, Requirement 27.8) is **run by the user**, after the findings file is committed. Give the user this exact command: `fly apps destroy exhume-measure --yes`. Expected result: the command reports that the app was destroyed, and `fly apps list` no longer shows `exhume-measure`. Ask the user to paste the `fly apps list` output back, and record the confirmation in the findings file.
     - **If either result is fail, or any step needed an account detail that is missing, stop here and ask the user. Do not pick a 1 GB Machine and do not continue to checkpoint 11 as passed.**
     - _Requirements: 27.4, 27.5, 27.6, 27.7, 27.8, 27.15_
 
-- [ ] 11. Checkpoint - Measurement passes: stop and ask the user if it failed
+- [x] 11. Checkpoint - Measurement passes: stop and ask the user if it failed
   - Read `worker/findings/fly-512mb-measurement.md`. Continue to task 12 only if both results are pass. If the time result or the memory result is fail (OOM kill, wall time over 300 s, or peak memory plus swap use over 1,024 MB), stop and ask the user for a decision. Never choose a 1 GB Machine.
   - Ensure all tests pass, ask the user if questions arise.
 
@@ -336,7 +341,7 @@ Notes that apply to the whole plan:
     - _Requirements: 6.17, 20.1, 20.2, 20.3, 20.4, 20.12, 20.13, 20.14, 20.16, 20.17_
 
   - [ ] 24.2 Write `worker/fly.toml`
-    - As in the design: `primary_region = "iad"`, top-level `swap_size_mb = 512`, `[build]` with `dockerfile = "worker/Dockerfile"` (no `build-target`) and `ignorefile`, `[http_service]` with `internal_port = 8080`, `force_https = true`, `auto_stop_machines = "off"`, `auto_start_machines = true`, `min_machines_running = 1`, a check on `/healthz` with `grace_period = "90s"`, `[[vm]]` `shared-cpu-1x` with `memory = "512mb"`, and the non-secret `[env]` values. The `app` name is a placeholder the user confirms in task 28.1. No volume, no secrets, no dedicated IPv4.
+    - As in the design: `primary_region = "iad"`, top-level `swap_size_mb = 512`, `[build]` with `dockerfile = "Dockerfile"` (no `build-target`) and `ignorefile = "Dockerfile.dockerignore"` (Fly resolves both relative to the folder of `worker/fly.toml`; the build context is the repository root, and the deploy command is `fly deploy . --config worker/fly.toml --ha=false`), `[http_service]` with `internal_port = 8080`, `force_https = true`, `auto_stop_machines = "off"`, `auto_start_machines = true`, `min_machines_running = 1`, a check on `/healthz` with `grace_period = "90s"`, `[[vm]]` `shared-cpu-1x` with `memory = "512mb"`, and the non-secret `[env]` values. The `app` name is a placeholder the user confirms in task 28.1. No volume, no secrets, no dedicated IPv4.
     - _Requirements: 20.5, 20.6, 20.8, 20.10, 21.1, 22.2, 22.10_
 
   - [ ] 24.3 Build and verify the runtime image locally
@@ -372,17 +377,28 @@ Notes that apply to the whole plan:
     - _Requirements: 19.4, 21.6, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7_
 
   - [ ] 27.2 Write `worker/RELEASE.md` (release procedure)
-    - Commands to build, deploy (`fly deploy --app <app> --config worker/fly.toml --ha=false`), verify (`fly config show`, `fly machine status`, `GET /healthz` version), wait 15 minutes after ready before the full smoke test, roll back (`fly releases`, `fly deploy --image <previous> --ha=false`). The weekly billing check on the Fly Billing page, the expected fixed accrual ($3.69 × elapsed days ÷ 30) and the action when the month-to-date bill exceeds it by more than $0.50 (investigate outbound transfer, set `DAILY_RUN_BUDGET` to 0 and deploy, or stop the Machine), the Free plan consequence above $5, the cost table ($3.69 Machine, $0.10 transfer, total $3.79 under the $4.00 ceiling), the dated step that a commit must be pushed by 15 Jan 2027 so the probe schedule stays enabled, the rule for two failed probes in a row (check `fly status` and `fly logs`, redeploy or roll back within 24 hours), and the production Vercel origin added to `ALLOWED_ORIGIN` by configuration with no preview origins and no wildcard.
+    - Commands to build, deploy from the repository root (`fly deploy . --config worker/fly.toml --ha=false`, build context is the repository root), verify (`fly config show`, `fly machine status`, `GET /healthz` version), wait 30 minutes after ready before the full smoke test (a séance costs about 30 CPU-seconds and 15 idle minutes earn about 56 s of burst balance, so two back-to-back séances need about 30 minutes), a stalled-push rule (if the image push stays at "pushing layer" for more than 10 minutes, cancel the deploy and rerun it; the first full deploy hung for over 30 minutes after "pushing layer", and a retry with the builder cache took about a minute), roll back (`fly releases`, `fly deploy --image <previous> --ha=false`). The weekly billing check on the Fly Billing page, the expected fixed accrual ($3.69 × elapsed days ÷ 30) and the action when the month-to-date bill exceeds it by more than $0.50 (investigate outbound transfer, set `DAILY_RUN_BUDGET` to 0 and deploy, or stop the Machine), the Free plan consequence above $5, the cost table ($3.69 Machine, $0.10 transfer, total $3.79 under the $4.00 ceiling), the dated step that a commit must be pushed by 15 Jan 2027 so the probe schedule stays enabled, the rule for two failed probes in a row (check `fly status` and `fly logs`, redeploy or roll back within 24 hours), and the production Vercel origin added to `ALLOWED_ORIGIN` by configuration with no preview origins and no wildcard.
     - _Requirements: 13.9, 20.7, 20.8, 20.9, 21.2, 21.6, 22.1, 22.3, 22.4, 22.5, 22.7, 22.8, 22.9, 23.7, 23.8_
 
 - [ ] 28. Deploy to Fly (needs the user's Fly account)
-  - Tasks 28.1 and 28.2 run `fly` commands. They need `flyctl` logged in, the app name for the Worker, the organisation, and the payment-card status (Assumption A6). If any of these is missing, **stop and ask the user**. Do not invent an app name and do not change billing.
+  - The automation harness blocks `fly` commands. In tasks 28.1 and 28.2 the **user runs every `fly` command** (create app, deploy, ssh, status, destroy, and secrets if any). The automation does only the file work (edit `worker/fly.toml`, write findings files) and reads the output the user pastes back. For each step the automation gives the user the exact command, the expected output to look for, and what to paste back. These steps need `flyctl` logged in, the app name for the Worker, the organisation, and the payment-card status (Assumption A6). If any of these is missing, or the pasted output differs from the expected output, **stop and ask the user**. Do not invent an app name and do not change billing.
   - [ ] 28.1 Create the app and deploy
-    - Ask the user for the app name and organisation, set `app` in `worker/fly.toml`, run `fly apps create <app> --org <org>` and `fly deploy --app <app> --config worker/fly.toml --ha=false`. Verify with `fly config show` that `auto_stop_machines` is `off`, with `fly machine status` that exactly one `shared-cpu-1x` 512 MB Machine runs, and with `GET /healthz` and `GET /readyz`. Do not allocate a dedicated IPv4 address.
+    - Ask the user for the app name and organisation, then edit `app` in `worker/fly.toml` (file work, done by the automation). Give the user these commands, to run from the repository root, one at a time:
+      1. `fly auth whoami`. Expect the user's email. Paste it back.
+      2. `fly apps create <app> --org <org>`. Expect a line confirming the app was created. Paste it back.
+      3. `fly deploy . --config worker/fly.toml --ha=false`. Expect the build to finish, the image to push, and one Machine to reach `started` with a passing health check. If the push stays at "pushing layer" for more than 10 minutes, cancel with Ctrl-C and run the same command again (a retry with the builder cache takes about a minute). Paste the last 30 lines back.
+      4. `fly config show --app <app>`. Expect `auto_stop_machines` to be `off` (paste the `http_service` block).
+      5. `fly machine list --app <app>`. Expect exactly one Machine, `shared-cpu-1x`, 512 MB, state `started` (paste the table).
+      6. `fly ips list --app <app>`. Expect no dedicated IPv4 address (paste the output).
+    - The automation checks each pasted output against the expectation, then (with the user's confirmation of the URL) checks `GET https://<app>.fly.dev/healthz` and `GET /readyz` through the user's pasted `curl` output. Do not allocate a dedicated IPv4 address.
     - _Requirements: 20.5, 20.6, 20.7, 20.8, 20.10, 21.1, 21.2, 22.2_
 
   - [ ] 28.2 Post-deploy verification and timing record
-    - Wait 15 minutes after the Machine reports ready, then run `worker/smoke-test.sh https://<app>.fly.dev --full` and record the result and the version in `worker/findings/deploy.md`. Run `fly machine restart` five times and record the time from restart to `/readyz` 200 (median and maximum, against the 60 s bound); measure 100 sequential `GET /entries` and `GET /entries/bec/report` requests idle and during a Run (95th percentile against 500 ms and 1,000 ms). Set the `WORKER_URL` repository variable for the probe workflow with the user's confirmation. Commit the findings file.
+    - Tell the user to wait 30 minutes after the Machine reports ready before the full smoke test. A séance is about 30 CPU-seconds and 15 idle minutes earn about 56 s of burst balance, so two back-to-back séances need about 30 minutes.
+    - The user then runs the smoke test (not a `fly` command, so it may also be run by the automation if the harness allows): `worker/smoke-test.sh https://<app>.fly.dev --full`. Expect one result line per step and exit 0. Ask the user to paste the output back. The automation records the result and the version in `worker/findings/deploy.md`.
+    - Restart timing: the user runs `fly machine restart <machine-id> --app <app>` five times (get the id from `fly machine list --app <app>`). After each restart the user runs `curl -s -o /dev/null -w '%{http_code} %{time_total}\n' https://<app>.fly.dev/readyz` in a loop until it prints `200`, and pastes the seconds from restart to the first 200. The automation computes the median and maximum against the 60 s bound.
+    - Latency: the user runs 100 sequential `GET /entries` and `GET /entries/bec/report` requests idle and during a Run (a script in `worker/scripts/` that the automation writes and the user runs), and pastes the output. The automation computes the 95th percentile against 500 ms and 1,000 ms.
+    - With the user's confirmation, tell the user to set the repository variable for the probe workflow (`gh variable set WORKER_URL --body https://<app>.fly.dev`, or the GitHub settings page). The automation commits the findings file.
     - _Requirements: 20.9, 20.11, 21.4, 23.2, 23.3, 23.4, 23.5, 24.15_
 
 - [ ] 29. Final checkpoint
@@ -393,7 +409,7 @@ Notes that apply to the whole plan:
 - Tasks marked with `*` are optional and can be skipped for a faster MVP. Required property tests: Property 1 (task 17.2), Property 2 (18.3), Property 5 (15.2), and Property 11 (17.4). Optional property tests: Properties 3, 4, 6, 7, 8, 9, and 10.
 - Test sub-tasks for engine changes, configuration, errors, the process runner, and HTTP routes are required (no `*`), because they guard refactors and the sandbox. Tests of logging, catalogue extras, and the properties listed above as optional are skippable.
 - Part A, B, and C must run in this order. No file under `worker/src` is written before checkpoint 11. Tasks that run `fly` commands (10.1, 10.2, 28.1, 28.2) need the user's Fly account and stop and ask when something is missing.
-- A failed measurement stops the plan until the user decides. The throwaway app `exhume-seance-measure` is destroyed only after the findings file is committed.
+- A failed measurement stops the plan until the user decides. The throwaway app `exhume-measure` is destroyed only after the findings file is committed.
 - The Worker runs the engine in-process and never starts a child Node process.
 - Each task references requirements by their numbers in `requirements.md`, and property tests reference the property numbers in `design.md`.
 - Tasks that write to the same file are in different waves: `engine/src/seance/index.ts` (3.2 only), `worker/Dockerfile` (8.2, then 24.1), `worker/src/progress.ts` (17.1, then 17.3), `worker/src/server.ts` (22.1, 22.2, 22.3).

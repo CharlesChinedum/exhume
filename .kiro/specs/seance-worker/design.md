@@ -4,7 +4,7 @@
 
 The Worker is the `worker/` HTTP service of Exhume. It wraps `runSeance` (`runSeanceEntry` from `engine/src/seance/entry.ts`, re-exported as `runSeance` from `engine/src/seance/index.ts`) and serves four fixed routes for the web app: a two-entry catalogue, a start endpoint that runs exactly one séance at a time, a status/poll endpoint, and a Server-Sent-Events progress stream. It also serves each entry's last good report instantly, from a cache that survives across runs but not across restarts.
 
-The Worker runs inside a single always-on Fly.io Machine, `shared-cpu-1x` with 512 MB RAM and 512 MB swap, in `iad`. That size is proven, not assumed: Requirement 27 makes a one-time **Measurement Run** the first task of the design phase, before any Worker code is written. The Measurement Run needs the toolchain and `measure` stages of `worker/Dockerfile`, the bundled engine CLI, and a throwaway Fly config, but no Worker source. The rest of this document is organised around that proof plus the HTTP service built on top of it. The numbered decisions DD1 to DD7 below record choices that the maintainer has accepted.
+The Worker runs inside a single always-on Fly.io Machine, `shared-cpu-1x` with 512 MB RAM and 512 MB swap, in `iad`. That size is proven, not assumed: Requirement 27 made a one-time **Measurement Run** the first task of the design phase, before any Worker code is written, and it passed (40.1 s wall, 308 MB peak, no swap use; see "Measurement first"). The Measurement Run needs the toolchain and `measure` stages of `worker/Dockerfile`, the bundled engine CLI, and a throwaway Fly config, but no Worker source. The rest of this document is organised around that proof plus the HTTP service built on top of it. The numbered decisions DD1 to DD7 below record choices that the maintainer has accepted.
 
 Because `forge test` runs with cheatcodes, and a defect or an unexpected cheatcode interaction in a generated test is a code-execution risk, the Worker accepts no Solidity, no path, and no compiler setting from a request. The only input that selects behaviour is an `entryId` from a two-element, code-defined allow-list (`bec`, `bec-planted`). `bec-planted` is derived from the golden port by one fixed, server-side text edit (removing the `transferFrom` allowance decrement) — never from request text.
 
@@ -14,7 +14,7 @@ Numbered decisions of the maintainer that shape this design. They are named `DD<
 
 - **DD1: `sh -c` wrapper for `oom_score_adj` and ulimits (accepted).** Every `forge` process of a Run starts through one fixed `sh -c` script that writes `1000` to `/proc/self/oom_score_adj`, sets the process-count and open-file ulimits, and then `exec`s `forge`. The script text is a constant. The two limits, the `forge` binary name, the subcommand, and its arguments are passed as discrete positional parameters (`"$1"`, `"$2"`, `"$@"`) and are never interpolated into a command string. The Worker accepts only the subcommands `build` and `test`, checked in TypeScript before any process starts. This satisfies Requirement 14.15 to 14.17 (no shell interpolation of request data; no request-derived value reaches the wrapper). `RUN_MAX_PIDS` defaults to 512 because `RLIMIT_NPROC` counts every thread of uid 10001, including the Worker's own Node threads and the thread pools of `forge` (see "Process_Runner" below).
 - **DD2: separate `worker/Dockerfile` with a verbatim toolchain install.** The production image does not depend on a path under `engine/test/`. Its toolchain steps (the apt package list `bash ca-certificates curl git jq`, the `foundryup` install with version check, the forge-std clone and pin, the solc warm build with its two `grep` assertions) are copied verbatim from `engine/test/docker/Dockerfile.seance`. The only changes are the user and `HOME` relocation of DD5 and the omission of the pnpm install from the runtime toolchain stage (pnpm lives in the bundle stage only).
-- **DD3: the throwaway measurement app is destroyed after the findings are committed.** `fly apps destroy exhume-seance-measure` is the last step of the measurement procedure (Requirement 27.8), so no second Machine accrues cost next to the Worker app.
+- **DD3: the throwaway measurement app is destroyed only after the user has seen the numbers.** The findings file is shown to the user before any commit, and `fly apps destroy exhume-measure` is the last step of the measurement procedure (Requirement 27.8), run after the user has seen the figures, so no second Machine accrues cost next to the Worker app.
 - **DD4: one engine helper defines the replay-tail boundary.** `findTailStart(idxs, runs)` lives in `engine/src/seance/report.ts`, is exported from `engine/src/seance/index.ts`, and is used by `parseRecords` and by the Worker's live progress reader. The Worker holds no copy of the boundary (Requirement 8.18, 26.9).
 - **DD5: the toolchain is installed as uid 10001 and then made root-owned.** `foundryup`, the forge-std clone, and the solc warm build run as the user `exhume`, so they land under `HOME=/home/exhume`. A later `chown -R root:root` and `chmod -R go-w,a+rX` makes them readable and executable but not writable for uid 10001 (Requirement 14.2, 14.3, 20.13).
 - **DD6: templates ship next to the bundle.** `project-generator.ts` resolves its templates with `new URL("./templates/", import.meta.url)`, so after bundling to `/app/dist/server.js` they live in `/app/dist/templates/`. The JSON schemas are imported with `type: "json"` and are bundled by esbuild, so no schema files are copied (Requirement 20.16, 20.17).
@@ -23,6 +23,29 @@ Numbered decisions of the maintainer that shape this design. They are named `DD<
 ## Measurement first
 
 Requirement 27 requires this run, and its findings file, before any Worker code is written. It answers one question: does a 512 MB + 512 MB swap `shared-cpu-1x` Machine hold one BEC séance without being OOM-killed, within the 300 s default timeout, once the Burst_Balance has recovered. It needs no Worker source. It needs only the toolchain stage and `measure` target of `worker/Dockerfile`, the esbuild bundle of the engine CLI, a throwaway `worker/fly.measure.toml`, and a measurement script.
+
+### Result (Measurement Run completed: PASS)
+
+The Measurement Run has been run on the real image, and the 512 MB + 512 MB swap `shared-cpu-1x` Machine passes both rules of Requirement 27.5. The full figures are in `worker/findings/fly-512mb-measurement.md`.
+
+| Figure | Measured | Pass rule |
+|---|---|---|
+| Machine | `shared-cpu-1x`, 1 vCPU, 512 MB RAM (462 MB usable), 512 MB swap, `iad` | n/a |
+| Machine uptime at start of run | 953 s (the protocol's 15-minute wait was met) | at least 15 minutes after `started` |
+| Run as | uid 10001 (`exhume`) | uid 10001 |
+| Wall time | 40.1 s | at most 300 s: **pass** |
+| CPU seconds (user + system, children included) | 30.4 s | n/a |
+| Peak memory (`MemTotal` - min `MemAvailable`) | 308 MB of 462 MB usable | with swap, at most 1,024 MB: **pass** |
+| Swap use | 0 MB | **pass** |
+| OOM kill | none (no OOM lines in `dmesg`) | none: **pass** |
+| Report | valid: 7,466 calls, 203 `exorcised`, 0 `port-bug`, `firstExorcismFuzzOrdinal` 50 | valid |
+
+Consequences for this design:
+
+- The 512 MB Machine is kept. The "design assumes a pass" caveat of the earlier draft is withdrawn, and no decision from the user is pending under Requirement 27.6.
+- The run took 40.1 s of wall time for 30.4 CPU-s, so one séance uses about 30 CPU-s. This number drives the throttling analysis in "Known risks" and the 30-minute post-deploy wait of the release procedure.
+- The memory margin is about 154 MB of RAM (462 - 308) with swap unused. Swap stays configured as a safety net and is not part of the normal path.
+- The run also shows that the toolchain layout of DD5, the template layout of DD6, and the bundled CLI work as uid 10001 on the real image.
 
 The draft of this section deployed the existing `exhume-seance` image. That does not work: Fly cannot pull an image that exists only on a developer machine, the image contains no `graveyard/`, its entrypoint is the engine CLI and exits at once, and it installs the toolchain under `/root`, which uid 10001 cannot read.
 
@@ -34,14 +57,14 @@ The draft of this section deployed the existing `exhume-seance` image. That does
 4. **`worker/fly.measure.toml`** (throwaway):
 
    ```toml
-   app = "exhume-seance-measure"
+   app = "exhume-measure"
    primary_region = "iad"
    swap_size_mb = 512                  # top-level key; this is what enables swap
 
    [build]
-     dockerfile = "worker/Dockerfile"
+     dockerfile = "Dockerfile"                     # resolved relative to this toml's folder (worker/)
      build-target = "measure"
-     ignorefile = "worker/Dockerfile.dockerignore"
+     ignorefile = "Dockerfile.dockerignore"        # same rule
 
    [processes]
      app = "sleep infinity"
@@ -51,24 +74,26 @@ The draft of this section deployed the existing `exhume-seance` image. That does
      memory = "512mb"
    ```
 
-   There is no `[http_service]` and no `[[services]]`. The key names `dockerfile`, `build-target`, `ignorefile`, `swap_size_mb`, `[processes]`, and `[[vm]]` `size`/`memory` match the [fly.toml reference](https://docs.fly.io/reference/configuration) (checked while writing this design; content rephrased for compliance with licensing restrictions). The reference says that a `build-target` stage must have a `CMD` or `ENTRYPOINT`. The `measure` stage defines neither, and it inherits `CMD ["node"]` from the `node:24-bookworm-slim` base image, which the `[processes]` entry then overrides with `sleep infinity`.
+   There is no `[http_service]` and no `[[services]]`. The key names `dockerfile`, `build-target`, `ignorefile`, `swap_size_mb`, `[processes]`, and `[[vm]]` `size`/`memory` match the [fly.toml reference](https://docs.fly.io/reference/configuration) (checked while writing this design; content rephrased for compliance with licensing restrictions). Fly resolves `dockerfile` and `ignorefile` relative to the folder that contains the toml, even when the value is an absolute-looking path. The first deploy with `dockerfile = "worker/Dockerfile"` made Fly look for `worker/worker/Dockerfile`, so both keys hold bare file names. The build context is still the repository root, because the deploy command passes `.` (see Procedure step 1). The reference says that a `build-target` stage must have a `CMD` or `ENTRYPOINT`. The `measure` stage defines neither, and it inherits `CMD ["node"]` from the `node:24-bookworm-slim` base image, which the `[processes]` entry then overrides with `sleep infinity`.
 5. **`worker/Dockerfile.dockerignore`**: excludes `.git`, every `node_modules`, `engine/test/docker/.cache`, `.kiro`, and `web/`, so that the remote builder receives a small context. It keeps `engine/`, `worker/`, `graveyard/bec/`, and the root manifests.
 
 ### Procedure
 
-1. **Create the app and deploy.** Run from the repository root:
+**Every `fly` command is run by the user.** The automation harness blocks `fly`, so the agent never runs `fly apps create`, `fly deploy`, `fly ssh`, `fly logs`, or `fly apps destroy`. The agent prepares files and hands the user the exact commands below, and the user pastes the output back.
+
+1. **Create the app and deploy.** The user runs, from the repository root:
 
    ```bash
-   fly apps create exhume-seance-measure --org <org>
-   fly deploy --config worker/fly.measure.toml --ha=false
+   fly apps create exhume-measure --org personal
+   fly deploy . --config worker/fly.measure.toml --ha=false
    ```
 
-   Fly's remote builder builds linux/amd64 natively, so no local image or cross-build is involved. `--ha=false` is required, because a bare `fly deploy` creates two Machines. Swap comes only from `swap_size_mb` in the config; there is no `--metadata` flag for it. The deploy fails if any image-build check fails (toolchain checks of DD5, template checks of DD6).
-2. **Wait at least 15 minutes** after `fly machine status` reports `started`, so the Burst_Balance has accrued (Requirement 27.3).
-3. **Run the measurement script as uid 10001.** The `fly ssh console` command has a `-u/--user` flag (default `root`) and a `-C/--command` flag ([fly ssh console reference](https://docs.fly.io/flyctl/ssh-console)):
+   The `.` is the build context (the repository root), and the Dockerfile is found through `dockerfile = "Dockerfile"` in the toml, relative to `worker/`. There is no `--dockerfile` flag. After the deploy, the user checks that swap is active: `fly ssh console -a exhume-measure -C "cat /proc/meminfo"` must show `SwapTotal` of about 512 MB. Fly's remote builder builds linux/amd64 natively, so no local image or cross-build is involved. `--ha=false` is required, because a bare `fly deploy` creates two Machines. Swap comes only from `swap_size_mb` in the config; there is no `--metadata` flag for it. The deploy fails if any image-build check fails (toolchain checks of DD5, template checks of DD6). If the push stalls after `pushing layer` for more than 10 minutes, the user cancels and reruns the same command (see "Deployment / release procedure").
+2. **Wait at least 15 minutes** after `fly machine status -a exhume-measure` reports `started`, so the Burst_Balance has accrued (Requirement 27.3). This is the protocol that was run: the measured run started at uptime 953 s. The 30-minute wait of the release procedure applies to the full smoke test, which runs two séances, and not to this single-séance measurement.
+3. **Run the measurement script as uid 10001** (the user runs this command). The `fly ssh console` command has a `-u/--user` flag (default `root`) and a `-C/--command` flag ([fly ssh console reference](https://docs.fly.io/flyctl/ssh-console)):
 
    ```bash
-   fly ssh console --app exhume-seance-measure --user exhume --command /app/measure.sh
+   fly ssh console -a exhume-measure -u exhume -C "/app/measure.sh"
    ```
 
    If the `--user` flag is not honoured by the installed flyctl, open a root session and use `runuser -u exhume -- /app/measure.sh` (`runuser` is part of `util-linux` in the base image). The script refuses to run unless `id -u` is 10001. It exports `HOME=/home/exhume`, the `PATH` with `/home/exhume/.foundry/bin`, and `SEANCE_FORGE_STD_DIR=/opt/forge-std` itself, and unsets `SVM_HOME` and `XDG_DATA_HOME`, because an SSH session need not carry the image `ENV`.
@@ -102,15 +127,15 @@ The draft of this section deployed the existing `exhume-seance` image. That does
    ```
 
    The memory figures follow Requirement 27.13: the sampler reads `/proc/meminfo` for `MemAvailable` and `SwapFree` and keeps the minimum of each, and reads `VmHWM` from `/proc/<pid>/status` for each process whose `comm` is `forge`, `solc*`, or `node`. It does not read `/sys/fs/cgroup/memory.peak`, which a Fly VM may not provide (Requirement 27.14). Because a process shorter than one sampling interval can be missed, the per-process `VmHWM` values are supplementary. The system-level minima are the figures used for the pass rule.
-5. **Check for OOM kills.** `dmesg` is usually restricted for a non-root user, so run it from a separate root session after the run: `fly ssh console --app exhume-seance-measure --command "dmesg | grep -iE 'out of memory|oom-kill|killed process'"`. If `dmesg` is unavailable, record that in the findings and rely on `cli_exit`, a `Killed` line in `stderr.txt`, and exit status 137 of a child.
+5. **Check for OOM kills.** `dmesg` is usually restricted for a non-root user, so the user runs it from a separate root session after the run: `fly ssh console -a exhume-measure -C "dmesg | grep -iE 'out of memory|oom-kill|killed process'"`. If `dmesg` is unavailable, record that in the findings and rely on `cli_exit`, a `Killed` line in `stderr.txt`, and exit status 137 of a child.
 6. **Record the figures** in `worker/findings/fly-512mb-measurement.md` (shape below): wall time, CPU seconds (user plus system from bash `time`), peak memory, swap use, and the machine uptime at the start of the run. Define peak memory as `(MemTotal - min MemAvailable)` and swap use as `(SwapTotal - min SwapFree)`, both in MB.
 7. **Apply the pass rule of Requirement 27.5**:
    - **Time**: pass if wall time is at most 300 s, fail otherwise.
    - **Memory**: pass if no process was OOM-killed and peak memory plus swap use is at most 1,024 MB, fail otherwise.
 8. **If either result is fail, stop.** Ask the user for a decision (Requirement 27.6). Do not pick a 1 GB Machine and do not write Worker code until the user decides.
-9. **Destroy the throwaway app** after the findings file is committed (DD3, Requirement 27.8): `fly apps destroy exhume-seance-measure`.
+9. **Show the findings, then destroy the throwaway app.** Show `worker/findings/fly-512mb-measurement.md` to the user before any commit. The user destroys the app only after having seen the numbers (DD3, Requirement 27.8): `fly apps destroy exhume-measure`.
 
-If a `fly deploy` from the repository root does not find `worker/Dockerfile` or uploads the wrong build context, pass the context explicitly: `fly deploy . --config worker/fly.measure.toml --dockerfile worker/Dockerfile --ha=false`. Neither the exact resolution of a relative `dockerfile` path against the config file location nor the build context for `--config` in a subdirectory could be confirmed from the documentation, so the first deploy confirms it.
+Path resolution is settled by measurement: with `fly deploy . --config worker/fly.measure.toml --ha=false` from the repository root, the build context is the repository root, and `dockerfile` and `ignorefile` are resolved relative to the toml's folder (`worker/`). Both toml files therefore hold bare file names, and no `--dockerfile` flag is used.
 
 ### What a passing run also proves
 
@@ -140,7 +165,7 @@ A successful séance as uid 10001 shows that `forge`, both solc versions, and fo
 - Memory: pass/fail (no OOM kill, peak + swap <= 1024 MB)
 ```
 
-**This design assumes a pass** (consistent with the native measurement of about 400 MB peak and about 15 s CPU in the requirements' Pricing Facts, scaled to 25 to 40 s of CPU on a shared core). If the Measurement Run fails, every section below that depends on the 512 MB Machine (Architecture, Dockerfile, fly.toml, cost table) needs the user's decision before implementation proceeds.
+**The Measurement Run passed** (see "Result" above), so every section below that depends on the 512 MB Machine (Architecture, Dockerfile, fly.toml, cost table) stands as written. The figure of about 400 MB peak in the requirements' Pricing Facts was a native estimate; the measured peak on the Machine is 308 MB.
 
 ## Architecture
 
@@ -459,8 +484,10 @@ Origins read once at startup from `ALLOWED_ORIGIN` (comma-separated), validated 
 ```dockerfile
 # syntax=docker/dockerfile:1
 # worker/Dockerfile. Build context: the repository root.
-#   fly deploy --config worker/fly.toml --ha=false            # default target: runtime
-#   fly deploy --config worker/fly.measure.toml --ha=false    # target: measure (build-target in the toml)
+#   fly deploy . --config worker/fly.toml --ha=false            # default target: runtime
+#   fly deploy . --config worker/fly.measure.toml --ha=false    # target: measure (build-target in the toml)
+# Run from the repository root (the `.` is the build context). Both tomls name the Dockerfile as
+# `dockerfile = "Dockerfile"`, which Fly resolves relative to the toml's folder (worker/).
 
 ############################ toolchain (written first) ############################
 FROM --platform=linux/amd64 node:24-bookworm-slim AS toolchain
@@ -598,8 +625,8 @@ primary_region = "iad"
 swap_size_mb = 512                  # top-level, not inside [[vm]]
 
 [build]
-  dockerfile = "worker/Dockerfile"       # no build-target: the last stage, `runtime`, is built
-  ignorefile = "worker/Dockerfile.dockerignore"
+  dockerfile = "Dockerfile"              # relative to this toml's folder (worker/); no build-target: the last stage, `runtime`, is built
+  ignorefile = "Dockerfile.dockerignore" # same rule
 
 [http_service]
   internal_port = 8080
@@ -634,22 +661,32 @@ Non-secret only (Requirement 20.8/14.8 — zero Fly secrets exist for this app).
 
 ### Deployment / release procedure
 
+**Every `fly` command below is run by the user.** The automation harness blocks `fly`, so the agent does not run any of them. The agent prepares the files and gives the user these exact commands, run from the repository root, and the user reports the output.
+
 ```bash
-# build & deploy, exactly one Machine
-fly deploy --app exhume-worker --config worker/fly.toml --ha=false
+# one-time: create the app
+fly apps create exhume-worker --org personal
+
+# build & deploy, exactly one Machine (the `.` is the build context)
+fly deploy . --config worker/fly.toml --ha=false
 
 # verify
 fly config show --app exhume-worker | grep -A2 auto_stop_machines
 fly machine status <id> --app exhume-worker   # one machine, shared-cpu-1x, 512mb
+fly logs --app exhume-worker                  # startup line, no errors
 
-# wait, then full smoke test
-sleep 900   # 15 minutes, so Burst_Balance accrues (Requirement 20.9)
+# wait 30 minutes, then the full smoke test (it runs two séances back to back)
+sleep 1800
 worker/smoke-test.sh https://exhume-worker.fly.dev --full
 
 # rollback
 fly releases --app exhume-worker
-fly deploy --app exhume-worker --image <previous-release-image> --ha=false
+fly deploy . --config worker/fly.toml --image <previous-release-image> --ha=false
 ```
+
+**Stalled push.** The first full deploy hung for over 30 minutes after `pushing layer`, and a plain retry with the builder cache finished in about a minute. If the push stalls for more than 10 minutes, the user cancels the command (Ctrl-C) and runs the same `fly deploy` command again. No other change is needed.
+
+**Why 30 minutes.** One séance costs about 30 CPU-s (measured: 30.4 CPU-s, 40.1 s wall). A shared-cpu-1x Machine that idles for 15 minutes earns about 56 s of burst balance, which pays for one séance. The full smoke test runs `bec` and `bec-planted` back to back and needs about 60 CPU-s, so the wait before it doubles to 30 minutes. The Measurement Run keeps its own 15-minute wait, because it runs one séance.
 
 ### GitHub Actions probe workflow
 
@@ -934,13 +971,13 @@ Run-outcome errors (engine `SeanceError` codes) are never HTTP error statuses �
 
 **Integration tests** (require the real engine, run inside the `worker/Dockerfile` image (the `toolchain` stage is enough) or an environment with Foundry 1.5.1 + solc installed): a contract test that runs one real (shortened fuzz-seed) séance through the Worker's actual `ProcessRunner` wrapper and asserts `records.jsonl` exists at the expected path and parses, and that logged argv for each phase maps to the expected `RunPhase` (Requirement 26.4) — this is the one test that cannot be faked with a scripted `ProcessRunner`, because it is verifying the *real* engine's argv shapes haven't drifted from what `phaseFromArgv` expects.
 
-**Smoke test** (`worker/smoke-test.sh`, Requirement 24): read-only subset (`/healthz`, `/readyz`, `GET /entries`, `GET /entries/:id/report` schema-validated) runnable any time; full mode (real `bec` and `bec-planted` runs, busy-response check, SSE phase-order check, CORS check, bad-body checks) run only ≥15 minutes after a deploy/restart, against a locally-started image or the deployed URL.
+**Smoke test** (`worker/smoke-test.sh`, Requirement 24): read-only subset (`/healthz`, `/readyz`, `GET /entries`, `GET /entries/:id/report` schema-validated) runnable any time; full mode (real `bec` and `bec-planted` runs, busy-response check, SSE phase-order check, CORS check, bad-body checks) run only ≥30 minutes after a deploy/restart (two séances at about 30 CPU-s each), against a locally-started image or the deployed URL.
 
 ## Known risks
 
-- **CPU throttling right after a restart.** Burst_Balance resets to ~5 s; a Run started in that window may legitimately time out. The Worker treats this as a normal `timed-out` outcome, not a bug (Requirement 21.5) — but it means the *first* post-deploy smoke test must wait the 15 minutes (Requirement 20.9), and any monitoring that fires immediately after a deploy should expect a possible early timeout.
-- **Swap on a shared-CPU Machine** mitigates transient memory spikes but swapped memory is drastically slower; a séance that spills to swap risks compounding with CPU throttling to exceed the 300 s deadline even if it would have fit in 512 MB of pure RAM. The Measurement Run's "peak memory + swap ≤ 1024 MB" rule only checks capacity, not the performance cost of actually using swap — a séance that measures as "pass" by never touching swap gives a weaker guarantee than one that passes while also using swap.
-- **Measured headroom is thin.** The requirements' own Pricing Facts cite ~400 MB peak native usage against 512 MB RAM + 512 MB swap — about 100 MB of pure-RAM headroom before any swap use, which is not much margin for Node/Worker-process overhead (a few tens of MB) running concurrently with the séance in the same Machine.
+- **CPU throttling right after a restart.** Burst_Balance resets to ~5 s; a Run started in that window may legitimately time out. The Worker treats this as a normal `timed-out` outcome, not a bug (Requirement 21.5). The measured cost of one séance is about 30 CPU-s (30.4 CPU-s over 40.1 s wall), and 15 minutes idle earns only about 56 s of burst balance, enough for one séance and not two. The full smoke test, which runs two séances back to back, therefore waits 30 minutes after a deploy or restart. Any monitoring that fires immediately after a deploy should expect a possible early timeout, and so should a second Run started soon after a first.
+- **Swap on a shared-CPU Machine** mitigates transient memory spikes but swapped memory is drastically slower; a séance that spills to swap risks compounding with CPU throttling to exceed the 300 s deadline. The measured run used 0 MB of swap, so it did not exercise the slow path, and the 300 s limit is untested under swap pressure. Swap stays a safety net only.
+- **Measured headroom is moderate, not large.** The Measurement Run peaked at 308 MB of the 462 MB usable RAM, a margin of about 154 MB with swap unused. That run was the engine CLI alone. In production the Worker's Node process (a few tens of MB) runs next to the séance in the same Machine, so the real peak is higher than 308 MB by roughly that amount. The first production smoke test records the Worker's own resident size. A séance for `bec-planted` has not been measured separately, and is expected to be similar because it differs from `bec` by one source edit.
 - **SSE behind Fly's proxy.** Fly's edge proxy has its own idle-connection behavior that is not fully documented for long-lived SSE; the 15 s heartbeat is sized well under commonly-seen idle timeouts (60 s+) but was not verified against Fly's current proxy behavior specifically for this design — worth confirming empirically once deployed.
 - **Daily budget resets on restart**, as noted in the config section — acceptable given the fixed-cost billing model, but means the budget is a soft CPU-load cap, not a hard spend cap.
 - **GitHub Actions schedule auto-disable.** A missed 15 Jan 2027 commit silently stops the external probe; there is no automated safeguard for this beyond the written release-procedure reminder.
@@ -951,6 +988,9 @@ Run-outcome errors (engine `SeanceError` codes) are never HTTP error statuses �
 - **`planted.ts`'s dependency on an engine export that does not exist yet.** The design assumes `engine/src/seance/index.ts` will export `plantAllowanceBug`, `checkPlantedBugAcceptance`, `deriveSenderLegacyBalance`, and `parseRecords` (Requirement 26.2). Today only `checkBecAcceptance` is exported from `index.ts`; the others live in `acceptance.ts`/`report.ts` (not re-exported) or in `engine/test/seance/planted-bug.ts` (a test file). This is called out in the requirements themselves as a dependency, not a silent gap, but the Worker's task list cannot proceed on `bec-planted` until the engine task list ships this change.
 - **`runBecAcceptance`'s output-root parameter (Requirement 26.3) is not actually called by the Worker.** The Worker calls `runSeance` + `checkBecAcceptance` directly (so it can supply its own `ProcessRunner` and avoid writing into the graveyard at all, by simply not passing `graveyardRoot` to `runSeance`), not `runBecAcceptance`. The requirement still asks for the engine fix, presumably for the CLI's own `accept-bec` command's hygiene, so this design implements it as an engine change without the Worker depending on it functionally.
 - **`createKeptFilter` goes beyond Requirement 26.9.** The requirement names one helper for the replay-tail boundary. Requirement 8.19 compares live progress with the lines `parseRecords` keeps, and `parseRecords` also drops the lines of a sequence after its first `exorcised` line. To avoid a second copy of that rule in the Worker, this design extracts it as `createKeptFilter` in the engine. If the maintainer prefers to keep the requirement's scope, the alternative is to drop the post-exorcism rule from the live reader and weaken Property 11 to files without lines after an `exorcised` line.
-- **Fly build context and Dockerfile path from a subdirectory config are unconfirmed.** The `[build]` keys `dockerfile`, `build-target`, and `ignorefile` match the Fly reference, but the documentation does not say how a relative `dockerfile` path and the build context resolve when `--config worker/fly.measure.toml` is used from the repository root. The first deploy confirms it, with the explicit-context fallback written in "Measurement first".
+- **Fly path resolution (resolved by measurement).** Fly resolves `[build] dockerfile` and `ignorefile` relative to the folder of the toml, even for a path that looks absolute. The first deploy, with `dockerfile = "worker/Dockerfile"`, looked for `worker/worker/Dockerfile`. Both tomls now use `dockerfile = "Dockerfile"` and `ignorefile = "Dockerfile.dockerignore"`, and deploys run from the repository root as `fly deploy . --config worker/<file>.toml --ha=false`. The build context is then the repository root, and no `--dockerfile` flag is used.
+- **Stalled image push.** The first full deploy hung for over 30 minutes after `pushing layer`, and a retry with the builder cache finished in about a minute. The release procedure says to cancel and rerun if a push stalls for more than 10 minutes. The cause is not known.
+- **Post-deploy wait is 30 minutes, not 15.** The measured cost of about 30 CPU-s per séance and about 56 s of burst balance earned by 15 idle minutes show that the full smoke test (two séances) needs 30 minutes. The Measurement Run keeps its 15-minute wait, which is the protocol that was run.
+- **Fly commands are run by the user.** The automation harness blocks `fly`. The measurement and release procedures list the exact commands, and the user runs them.
 - **svm layout and writable paths under `HOME` are decided by the build, not by this document.** Which of `~/.svm` and `~/.local/share/svm` svm uses in Foundry 1.5.1, and whether `forge` needs any writable directory under `/home/exhume`, are not confirmed here. `check-toolchain.sh` and the fixture build and test as uid 10001 settle both at image-build time, and the Measurement Run records the result.
 - **SSE heartbeat interval vs. Fly proxy idle timeout** is a known risk (above) rather than a resolved design point, since the requirement fixes the heartbeat at 15 s but the actual safety margin against Fly's proxy depends on undocumented proxy behavior.

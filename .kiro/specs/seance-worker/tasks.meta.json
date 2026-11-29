@@ -1,0 +1,318 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Emit `ffi = false` from `renderFoundryToml`": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939768327
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939810303
+      }
+    ],
+    "1.2 Update the tests that assert exact `foundry.toml` text": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939810707
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939906716
+      }
+    ],
+    "1. Engine: write `ffi = false` explicitly in the generated `foundry.toml`": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939906761
+      }
+    ],
+    "7.1 Create the `@exhume/worker` package": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939915425
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939964110
+      }
+    ],
+    "7. Worker package scaffolding": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939964167
+      }
+    ],
+    "8.1 Toolchain check script, fixture, and ignore file": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795939965222
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940159165
+      }
+    ],
+    "8.2 Write `worker/Dockerfile` with the `toolchain`, `bundle`, `measure`, and `runtime` stages": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940159272
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940263572
+      }
+    ],
+    "9.1 Create `worker/fly.measure.toml`": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940263666
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940319811
+      }
+    ],
+    "9.2 Write `worker/measure/measure.sh`": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940320186
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940470486
+      }
+    ],
+    "9.3 Test the sampler parsing on canned `/proc` samples": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940470614
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940581294
+      }
+    ],
+    "9. Measurement artefacts": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940581350
+      }
+    ],
+    "8.3 Verify the image locally as uid 10001 (not the measurement)": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795940581583
+      },
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795941493682
+      }
+    ],
+    "8. Worker Dockerfile: toolchain, bundle, and measure stages": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795941493750
+      }
+    ],
+    "10.1 Deploy the throwaway app and run the measurement": [
+      {
+        "executionId": "743d5fd9-9fd8-43f4-bd76-66e3035d3ec9",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795941493825
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946451427
+      }
+    ],
+    "10.2 Write the findings file, show it to the user, commit it, and have the user destroy the throwaway app": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946464670
+      },
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795950887826
+      },
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795950888053
+      },
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795951004517
+      }
+    ],
+    "11. Checkpoint - Measurement passes: stop and ask the user if it failed": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946525474
+      }
+    ],
+    "2.1 Extract `findTailStart` and `createKeptFilter` in `engine/src/seance/report.ts`": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946525649
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946636300
+      }
+    ],
+    "2.2 Write engine tests for the two helpers": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946636429
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946755965
+      }
+    ],
+    "2. Engine: shared replay-tail helpers for `parseRecords` and live progress": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946756039
+      }
+    ],
+    "3.1 Move `plantAllowanceBug` into `engine/src`": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795946756416
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947199450
+      }
+    ],
+    "3.2 Export the Worker's engine surface from `index.ts` and test it": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947199945
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947308071
+      }
+    ],
+    "3. Engine: planting function and public exports": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947308118
+      }
+    ],
+    "4.1 Add `outputRoot` to `runBecAcceptance`": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947308525
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947516177
+      }
+    ],
+    "4.2 Test that the input graveyard is never written": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947516454
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947648375
+      },
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795950887942
+      },
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795951004034
+      }
+    ],
+    "4. Engine: separate output root for the acceptance runners": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947648412
+      }
+    ],
+    "5.1 Record the argv sequence of a fake-runner run": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947648491
+      },
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947795842
+      }
+    ],
+    "5. Engine: pin the `opts.runner` seam and the argv shapes": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947795933
+      }
+    ],
+    "6. Checkpoint - Part A complete": [
+      {
+        "executionId": "912e7420-8f19-48d4-9446-af5cd6ee5fb2",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795947796025
+      }
+    ],
+    "10. Fly measurement (needs the user's Fly account)": [
+      {
+        "executionId": "270940ab-37dc-4782-8926-16afecdfd52b",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1795951004612
+      }
+    ]
+  }
+}
