@@ -1,0 +1,9 @@
+Name:	bash
+Umask:	0022
+State:	S (sleeping)
+Tgid:	104
+Pid:	104
+VmPeak:	  999999 kB
+VmHWM:	  9999999 kB
+VmRSS:	   12345 kB
+Threads:	1

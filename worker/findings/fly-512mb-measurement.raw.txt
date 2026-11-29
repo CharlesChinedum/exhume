@@ -1,0 +1,57 @@
+Sun Nov 29 09:49:56 UTC 2026
+Connecting to fdaa:127:4855:a7b:2f5:c541:e4d0:2...
+machine_uptime_s=953.11
+PASS forge: /home/exhume/.foundry/bin/forge readable, executable, not writable
+PASS solc-0.4.19: /home/exhume/.svm/0.4.19/solc-0.4.19 readable, executable, not writable
+PASS solc-0.8.28: /home/exhume/.svm/0.8.28/solc-0.8.28 readable, executable, not writable
+PASS forge-std: /opt/forge-std/src/Test.sol readable
+PASS forge-std dir: /opt/forge-std not writable
+PASS home: /home/exhume not writable (touch .probe failed)
+check-toolchain: all checks passed
+check_toolchain_exit=0
+ok   template Handler.sol
+ok   template Classifier.sol
+ok   template Seance.t.sol
+ok   template Witness.t.sol
+ok   template Replay.t.sol
+templates_ok=yes
+report_json=/tmp/measure/report.json
+stderr_txt=/tmp/measure/stderr.txt
+cli_exit=0
+wall_s=40.116
+user_s=28.512
+sys_s=1.844
+cpu_s=30.4
+mem_total_kb=472532
+swap_total_kb=524284
+min_mem_available_kb=157884
+min_swap_free_kb=524284
+mem_total_mb=462
+swap_total_mb=512
+min_mem_available_mb=155
+min_swap_free_mb=512
+samples=66
+peak_memory_mb=308
+swap_used_mb=0
+vmhwm pid=1471 name=solc-0.8.28 mb=7
+vmhwm pid=1725 name=forge mb=65
+vmhwm pid=1746 name=solc-0.8.28 mb=81
+vmhwm pid=1858 name=solc-0.8.28 mb=157
+vmhwm pid=5155 name=forge mb=63
+vmhwm pid=5176 name=solc-0.8.28 mb=102
+vmhwm pid=5263 name=solc-0.8.28 mb=170
+vmhwm pid=5768 name=forge mb=53
+vmhwm pid=5789 name=solc-0.8.28 mb=163
+vmhwm pid=5962 name=solc-0.8.28 mb=183
+vmhwm pid=634 name=node mb=16
+vmhwm pid=966 name=forge mb=31
+vmhwm_max name=forge mb=65
+vmhwm_max name=node mb=16
+vmhwm_max name=solc-0.8.28 mb=183
+report_valid=yes
+measure_done
+SSH_EXIT=0
+--- dmesg (root) ---
+Connecting to fdaa:127:4855:a7b:2f5:c541:e4d0:2...
+no-oom-lines
+Sun Nov 29 09:50:52 UTC 2026

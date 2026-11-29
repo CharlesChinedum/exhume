@@ -1,0 +1,21 @@
+{
+  "name": "@exhume/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "esbuild": "^0.28.2",
+    "fast-check": "^4.11.0",
+    "smol-toml": "^1.9.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

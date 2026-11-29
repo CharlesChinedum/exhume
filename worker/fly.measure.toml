@@ -1,0 +1,25 @@
+# THROWAWAY: used only for the one-off memory measurement run (Requirement 27).
+# Not the production config. Destroy the app after the findings file is written.
+#
+# Deploy from the repository root (build context = repo root; do NOT pass --dockerfile):
+#   fly deploy . --config worker/fly.measure.toml --ha=false
+#
+# Path rule: Fly resolves [build] dockerfile and ignorefile RELATIVE TO THIS
+# TOML'S FOLDER (worker/), even when given an absolute path. "worker/Dockerfile"
+# here would be looked up as worker/worker/Dockerfile.
+
+app = "exhume-measure"
+primary_region = "iad"
+swap_size_mb = 512 # top-level key; this is what enables swap
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "measure"
+  ignorefile = "Dockerfile.dockerignore"
+
+[processes]
+  app = "sleep infinity"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

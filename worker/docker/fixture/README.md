@@ -1,0 +1,1 @@
+This directory is the image-build smoke fixture of the séance worker. The Dockerfile copies it to /tmp/fixture-run and runs `forge build --offline` and `forge test --offline` as uid 10001 against the read-only toolchain. It is not a graveyard entry.

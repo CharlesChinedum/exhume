@@ -1,0 +1,9 @@
+Name:	solc-0.8.28
+Umask:	0022
+State:	S (sleeping)
+Tgid:	101
+Pid:	101
+VmPeak:	  999999 kB
+VmHWM:	  45000 kB
+VmRSS:	   12345 kB
+Threads:	1

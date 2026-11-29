@@ -1,0 +1,17 @@
+# Image-build smoke fixture: same remapping, allow_paths and compilation_restrictions
+# form as engine/src/seance/foundry-config.ts. check-toolchain.sh and
+# `forge build --offline` / `forge test --offline` run on a copy of this directory.
+[profile.default]
+src = "src"
+out = "out"
+allow_paths = ["/opt/forge-std"]
+fs_permissions = [{ access = "read", path = "./out" }, { access = "read-write", path = "./seance-out" }]
+ffi = false
+optimizer = false
+optimizer_runs = 1
+compilation_restrictions = [
+  { paths = "src/legacy/LegacyFx.sol", version = "=0.4.19" },
+  { paths = "src/port/PortFx.sol", version = "=0.8.28" },
+  { paths = "/opt/forge-std/src/**", version = "=0.8.28" },
+  { paths = "test/**", version = "=0.8.28" },
+]

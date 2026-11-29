@@ -1,0 +1,9 @@
+Name:	node
+Umask:	0022
+State:	S (sleeping)
+Tgid:	108
+Pid:	108
+VmPeak:	  999999 kB
+VmHWM:	  30000 kB
+VmRSS:	   12345 kB
+Threads:	1

@@ -1,0 +1,25 @@
+# Build context is the repository root (`fly deploy --dockerfile worker/Dockerfile` or
+# `docker build -f worker/Dockerfile .`). Patterns are relative to the context root.
+# BuildKit and Fly read this file as `worker/Dockerfile.dockerignore`.
+#
+# Kept: engine/ (without engine/test), worker/, graveyard/bec/, and the root
+# manifests package.json, pnpm-lock.yaml, pnpm-workspace.yaml.
+
+.git
+**/.git
+**/node_modules
+.kiro
+web
+**/.env*
+
+# The image bundles only engine/src and its templates. No test fixture is needed
+# (this also excludes engine/test/docker/.cache, the forge-std checkout and caches).
+engine/test
+engine/test/docker/.cache
+
+# Only the BEC graveyard entry ships.
+graveyard/*
+!graveyard/bec
+
+.DS_Store
+**/.DS_Store
