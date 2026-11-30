@@ -1,0 +1,45 @@
+# Probe: read-only check of the deployed Exhume Worker, every 6 hours.
+# Requirements 23.6 to 23.8.
+#
+# No secret is used or needed. The Worker URL comes from the repository variable WORKER_URL
+# (Settings > Secrets and variables > Actions > Variables), which is not a secret.
+#
+# 60-DAY INACTIVITY RULE: GitHub disables a `schedule` workflow in a repository with no activity
+# for 60 days. 3 Dec 2026 to the Service_End_Date, 29 Jan 2027, is 57 days, so a commit MUST be
+# pushed by 15 Jan 2027 to keep this schedule enabled until the end date (see worker/RELEASE.md).
+#
+# Two failed probes in a row: check `fly status` and `fly logs`, then redeploy or roll back
+# within 24 hours (Requirement 23.8).
+#
+# The run uses worker/smoke-test.sh WITHOUT --full: GET requests only, no POST, so a probe
+# consumes no Run of the Daily_Run_Budget and no start of the rate limit.
+
+name: probe
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Probe the Worker (read-only)
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          if [ -z "${WORKER_URL}" ]; then
+            echo "::error::Repository variable WORKER_URL is empty or not set. Set it under Settings > Secrets and variables > Actions > Variables (for example https://exhume-worker.fly.dev)." >&2
+            exit 1
+          fi
+          bash worker/smoke-test.sh "${WORKER_URL}"
