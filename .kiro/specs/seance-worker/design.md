@@ -12,7 +12,7 @@ Because `forge test` runs with cheatcodes, and a defect or an unexpected cheatco
 
 Numbered decisions of the maintainer that shape this design. They are named `DD<n>` to keep them apart from the requirement-level decisions `D1` to `D13`.
 
-- **DD1: `sh -c` wrapper for `oom_score_adj` and ulimits (accepted).** Every `forge` process of a Run starts through one fixed `sh -c` script that writes `1000` to `/proc/self/oom_score_adj`, sets the process-count and open-file ulimits, and then `exec`s `forge`. The script text is a constant. The two limits, the `forge` binary name, the subcommand, and its arguments are passed as discrete positional parameters (`"$1"`, `"$2"`, `"$@"`) and are never interpolated into a command string. The Worker accepts only the subcommands `build` and `test`, checked in TypeScript before any process starts. This satisfies Requirement 14.15 to 14.17 (no shell interpolation of request data; no request-derived value reaches the wrapper). `RUN_MAX_PIDS` defaults to 512 because `RLIMIT_NPROC` counts every thread of uid 10001, including the Worker's own Node threads and the thread pools of `forge` (see "Process_Runner" below).
+- **DD1: `bash -c` wrapper for `oom_score_adj` and ulimits (accepted).** Every `forge` process of a Run starts through one fixed `bash -c` script (spawned as `/bin/bash`) that writes `1000` to `/proc/self/oom_score_adj`, sets the process-count and open-file ulimits, and then `exec`s `forge`. The script text is a constant. The two limits, the `forge` binary name, the subcommand, and its arguments are passed as discrete positional parameters (`"$1"`, `"$2"`, `"$@"`) and are never interpolated into a command string. The Worker accepts only the subcommands `build` and `test`, checked in TypeScript before any process starts. This satisfies Requirement 14.15 to 14.17 (no shell interpolation of request data; no request-derived value reaches the wrapper). `RUN_MAX_PIDS` defaults to 512 because `RLIMIT_NPROC` counts every thread of uid 10001, including the Worker's own Node threads and the thread pools of `forge` (see "Process_Runner" below).
 - **DD2: separate `worker/Dockerfile` with a verbatim toolchain install.** The production image does not depend on a path under `engine/test/`. Its toolchain steps (the apt package list `bash ca-certificates curl git jq`, the `foundryup` install with version check, the forge-std clone and pin, the solc warm build with its two `grep` assertions) are copied verbatim from `engine/test/docker/Dockerfile.seance`. The only changes are the user and `HOME` relocation of DD5 and the omission of the pnpm install from the runtime toolchain stage (pnpm lives in the bundle stage only).
 - **DD3: the throwaway measurement app is destroyed only after the user has seen the numbers.** The findings file is shown to the user before any commit, and `fly apps destroy exhume-measure` is the last step of the measurement procedure (Requirement 27.8), run after the user has seen the figures, so no second Machine accrues cost next to the Worker app.
 - **DD4: one engine helper defines the replay-tail boundary.** `findTailStart(idxs, runs)` lives in `engine/src/seance/report.ts`, is exported from `engine/src/seance/index.ts`, and is used by `parseRecords` and by the Worker's live progress reader. The Worker holds no copy of the boundary (Requirement 8.18, 26.9).
@@ -199,7 +199,7 @@ worker/
     sse.ts                 # SSE hub: per-run subscriber list, event framing, heartbeat
     report-cache.ts        # Cached_Report per entry, atomic temp+rename, seed loading/validation
     planted.ts              # plantAllowanceBug import + server-side planting step for bec-planted
-    process-runner.ts       # Worker's ProcessRunner: fixed sh -c wrapper (DD1), subcommand allow-list, group kill
+    process-runner.ts       # Worker's ProcessRunner: fixed bash -c wrapper (DD1), subcommand allow-list, group kill
     cleanup.ts              # Run_Directory lifecycle: create, remove, startup sweep
     rate-limit.ts            # sliding window per IP, start-per-hour, daily budget, bounded maps
     cors.ts                  # origin allow-list, preflight
@@ -349,7 +349,7 @@ A separate Worker-level table (HTTP request errors, not Run outcomes) is in **Er
 
 ### Process_Runner: oom_score_adj and resource limits
 
-The engine's `createProcessRunner()` spawns `forge` directly with `spawn(cmd, args, { detached: true, ... })` and no shell (`process-runner.ts`). Node has no API to set a child's `oom_score_adj` or `RLIMIT_*` at spawn time, and writing `/proc/<pid>/oom_score_adj` after `spawn()` returns leaves a window in which the process can already allocate. The Worker therefore supplies its own `ProcessRunner` (through `opts.runner`) that starts every `forge` process through a fixed `sh -c` wrapper (DD1, Requirement 14.15 to 14.17).
+The engine's `createProcessRunner()` spawns `forge` directly with `spawn(cmd, args, { detached: true, ... })` and no shell (`process-runner.ts`). Node has no API to set a child's `oom_score_adj` or `RLIMIT_*` at spawn time, and writing `/proc/<pid>/oom_score_adj` after `spawn()` returns leaves a window in which the process can already allocate. The Worker therefore supplies its own `ProcessRunner` (through `opts.runner`) that starts every `forge` process through a fixed `bash -c` wrapper (DD1, Requirement 14.15 to 14.17).
 
 ```ts
 // The script text is a constant. Nothing is interpolated into it.
@@ -362,7 +362,7 @@ function startForge(args: string[], limits: { maxPids: number; maxFiles: number 
   // args[0] is the forge subcommand generated by the engine (buildForgeArgs).
   if (!FORGE_SUBCOMMANDS.has(args[0] ?? "")) throw new Error("forge subcommand not allowed"); // no process started
   return spawn(
-    "/bin/sh",
+    "/bin/bash",
     ["-c", FORGE_WRAPPER, "forge-wrapper", String(limits.maxPids), String(limits.maxFiles), "forge", ...args],
     { cwd, env: FORGE_ENV, detached: true, stdio: [...] },
   );
@@ -375,10 +375,10 @@ Why this is safe:
 - The subcommand allow-list (`build`, `test`) is enforced in TypeScript before the spawn (Requirement 14.16). A rejected call starts no process and ends the Run with `SEANCE_FAILED`.
 - The `&&` chain makes the wrapper fail closed. If the write to `oom_score_adj` or either `ulimit` fails, `forge` does not start and the Run fails with `SEANCE_FAILED`.
 - Raising one's own `oom_score_adj` needs no privilege. Only lowering it does.
-- `sh` is `dash` on Debian bookworm. It supports `ulimit -u` and `ulimit -n`. The readiness check `config` asserts that `/bin/sh` exists and that `/proc/self/oom_score_adj` is writable.
+- The runtime image's `/bin/sh` is `dash`, whose `ulimit` uses `-p` for the process limit and rejects `-u`, which made every `forge` spawn fail in the image. `bash` accepts `-u` on both Linux and macOS and is present in the image. The readiness check `config` asserts that `/bin/bash` exists and that `/proc/self/oom_score_adj` is writable.
 - Every other child process of the Worker (the single `forge --version` readiness check, and any `rm`-style helper if one is ever needed) starts with an argument array and no shell (Requirement 14.17).
 
-An alternative was `choom` / `prlimit` from `util-linux`, which avoid a shell. They were not chosen, because `sh` is always present and the shell never sees request data.
+An alternative was `choom` / `prlimit` from `util-linux`, which avoid a shell. They were not chosen, because `bash` is present in the image and the shell never sees request data.
 
 **Process and file ceilings.** `RUN_MAX_PIDS` defaults to **512** and `RUN_MAX_FILES` to 1,024 (Requirement 14.13, 19.1). `RLIMIT_NPROC` is a per-user count: the kernel compares it with the number of tasks of the real user id across the whole system, and Linux counts threads as tasks. The `forge` process, its `solc` children, the thread pools of `forge`, and the Worker's own Node process (libuv pool and V8 worker threads, all running as uid 10001) are counted together. A ceiling such as 256 could stop a healthy séance for a reason unrelated to a fork bomb, so 512 is the default. The limit still stops an unbounded fork, because it is applied only in the `forge` child, so the Worker can still spawn processes of its own. When a ceiling is hit, `forge` or `solc` fails with a fork or open error and the Run ends `failed` with `SEANCE_FAILED`, and the Worker stays responsive (Requirement 14.14).
 
@@ -466,7 +466,7 @@ Origins read once at startup from `ALLOWED_ORIGIN` (comma-separated), validated 
 - `forge` always runs `--offline` (already baked into every `buildForgeArgs` phase).
 - No RPC URL, fork URL, or Etherscan key ever configured.
 - Image root filesystem: every path owned by `root` without other-write, except `DATA_DIR` and `RUN_TMP_ROOT` owned by the non-root user. This includes `/home/exhume` itself (root-owned, mode 0755), `/home/exhume/.foundry`, the svm directories, `/opt/forge-std`, and `/app` (DD5). The image build runs `check-toolchain.sh`, `forge build`, and `forge test` as uid 10001 against that read-only layout. Mounting the root file system read-only is added where the Fly runtime supports it (checked during the release procedure, not guaranteed by `fly.toml` alone today).
-- `forge` is started only through the fixed `sh -c` wrapper with the subcommand allow-list `build`, `test` (DD1).
+- `forge` is started only through the fixed `bash -c` wrapper with the subcommand allow-list `build`, `test` (DD1).
 
 ### Dockerfile (worker)
 

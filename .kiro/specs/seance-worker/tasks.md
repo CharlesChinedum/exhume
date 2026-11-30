@@ -163,13 +163,13 @@ Notes that apply to the whole plan:
     - `worker/test/logging.test.ts`: each line parses as JSON with `ts`, `level`, `msg`; no `ip` field when `LOG_CLIENT_IP` is false; a `tempDir` key is dropped; a 5,000 character message is truncated; the `run` line has the fields of Requirement 18.2.
     - _Requirements: 18.1, 18.2, 18.4, 18.5, 18.6_
 
-- [ ] 13. Error model, catalogue, and planted entry
+- [x] 13. Error model, catalogue, and planted entry
   - [x] 13.1 Implement `worker/src/errors.ts`
     - `ErrorBody` type, `errorBody(code, message, details?)` (printable ASCII, at most 500 characters, no paths or stack traces), the documented Error_Code set, and `mapSeanceError(e: SeanceError)` implementing the design's error mapping table: `TIMEOUT` gives `timed-out` with `details.phase` and `partialCounts`; `BUILD_FAILED` and `SEANCE_FAILED` get fixed messages (engine text goes to the log only); `HANDLER_FAULT` keeps `partialCounts`; `ACCEPTANCE_FAILED` keeps `details.failed`; the other engine codes pass through as `failed`.
     - Export a JSON schema constant for the Error_Body so tests can validate responses.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.9, 10.12_
 
-  - [ ] 13.2 Write tests for errors
+  - [x] 13.2 Write tests for errors
     - `worker/test/errors.test.ts`: every engine code maps to a documented code; `SEANCE_ERROR_CODES` from the engine is a subset of the Worker's mapped codes (mapping completeness); messages are ASCII and at most 500 characters; every produced body validates against the Error_Body schema; `TIMEOUT` carries `phase` and `partialCounts`; `BUILD_FAILED` text never contains compiler output.
     - _Requirements: 10.2, 10.5, 10.9, 10.12, 26.8_
 
@@ -214,7 +214,7 @@ Notes that apply to the whole plan:
 
 - [x] 16. Process runner (sandbox wrapper)
   - [x] 16.1 Implement `worker/src/process-runner.ts` (DD1)
-    - `createWorkerProcessRunner({ maxPids, maxFiles, env })` implementing the engine's `ProcessRunner`. Every call spawns `/bin/sh` with the constant script `echo 1000 > /proc/self/oom_score_adj && ulimit -u "$1" && ulimit -n "$2" && shift 2 && exec "$@"` and the arguments `["-c", SCRIPT, "forge-wrapper", String(maxPids), String(maxFiles), "forge", ...args]`, with `detached: true` so the child leads its own process group. The script text is a constant and no argument is ever interpolated into it.
+    - `createWorkerProcessRunner({ maxPids, maxFiles, env })` implementing the engine's `ProcessRunner`. Every call spawns `/bin/bash` with the constant script `echo 1000 > /proc/self/oom_score_adj && ulimit -u "$1" && ulimit -n "$2" && shift 2 && exec "$@"` and the arguments `["-c", SCRIPT, "forge-wrapper", String(maxPids), String(maxFiles), "forge", ...args]`, with `detached: true` so the child leads its own process group. The script text is a constant and no argument is ever interpolated into it.
     - Accept only the subcommands `build` and `test` (`args[0]`), checked before any spawn; any other call returns an error result and starts no process. The environment is built only from `PATH`, `HOME` (`/home/exhume`), `SEANCE_FORGE_STD_DIR`, and `LANG`; never pass `--ffi` or `FOUNDRY_FFI`.
     - Before the first `test` invocation of a Run, read `cwd/foundry.toml` and fail the Run with `SEANCE_FAILED` unless it contains `ffi = false` and exactly the two `fs_permissions` entries of Requirement 15.2.
     - Timeouts: honour `timeoutMs` and `signal` with SIGTERM to the group (`process.kill(-pid, "SIGTERM")`), then SIGKILL after 3 s if the group still exists. Expose `onInvoke(args)` so the progress tracker (task 17) sees every argv, and `killAll(reason)` for the deadline backstop (`timeoutSeconds + 10`) and shutdown. A child that ends by SIGKILL not sent by the Worker is reported as `run-killed` with reason `memory`.
@@ -348,35 +348,35 @@ Notes that apply to the whole plan:
     - `docker build --platform linux/amd64 -f worker/Dockerfile -t exhume-worker .`. Run the container, wait for `/readyz` 200, check `GET /entries` shows both entries available (seeds), and run `docker exec` as uid 10001 to confirm that writing under `/app`, `/opt`, `/usr`, and `/home/exhume` fails and that `/data` and `/tmp/exhume-runs` are writable. Run `worker/test/process-runner.test.ts` inside the image (`docker run --entrypoint` with the repository's test files, or a dedicated `test` target) so the `oom_score_adj` and ulimit assertions of task 16.2 execute on Linux. This is a local emulated run, not a measurement.
     - _Requirements: 14.2, 14.3, 14.12, 14.13, 20.3, 20.11, 20.12_
 
-- [ ] 25. Integration tests with the real engine
+- [x] 25. Integration tests with the real engine
   - These tests run inside the exhume image (Foundry 1.5.1, solc 0.4.19 and 0.8.28) through `worker/scripts/run-integration-docker.sh`, which starts the Worker image's server and runs `pnpm exec vitest --run --config vitest.integration.config.ts`. They are excluded from the default `vitest` run and use real `forge`.
-  - [ ] 25.1 BEC end to end through the HTTP API
+  - [x] 25.1 BEC end to end through the HTTP API
     - `worker/test/integration/bec.docker.test.ts` and the harness (`worker/vitest.integration.config.ts`, `worker/test/integration/harness.ts` which starts the server with the real engine on an ephemeral port and a temporary `DATA_DIR`): `POST /seances` with `{ "entryId": "bec" }` returns 202; follow `GET /seances/:id/events` and require the phases in the order `building`, `discovery`, `witness`, `replay`, at least one `progress` event, and a `done` event with `status` `succeeded` within `SEANCE_TIMEOUT_SECONDS` + 30; the report passes `checkBecAcceptance` (with the sender balance derived from the Record_File), validates against the Report_Schema, and is then served by `GET /entries/bec/report` with `source: "run"`; the Run_Directory is gone afterwards and no `forge` process remains.
     - _Requirements: 4.4, 4.7, 6.3, 6.4, 8.16, 9.4, 9.9, 16.11, 16.12, 24.5, 24.6, 24.8, 26.4, 26.5_
 
-  - [ ] 25.2 Planted entry end to end
+  - [x] 25.2 Planted entry end to end
     - `worker/test/integration/planted.docker.test.ts`: `POST /seances` with `{ "entryId": "bec-planted" }` ends `succeeded` with a report that satisfies `checkPlantedBugAcceptance`, containing a shrunk `transferFrom` port bug with at most 3 preceding calls; the graveyard directory is unchanged (compare hashes before and after); `GET /entries/bec-planted/report` shows `source: "run"`.
     - _Requirements: 2.1, 2.4, 6.4, 24.7_
 
-  - [ ] 25.3 Busy response while a Run is active
+  - [x] 25.3 Busy response while a Run is active
     - `worker/test/integration/busy.docker.test.ts`: start a `bec` Run, immediately `POST /seances` again and require 429 `BUSY`, a `Retry-After` header, `busy.runId` equal to the first Run_Id, and a `cachedReport.report` that validates; during the Run `GET /healthz`, `GET /entries`, and `GET /entries/bec/report` answer within 1,000 ms; after `done` the next start is accepted at once.
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 5.6, 5.9, 5.10, 7.4, 17.7, 24.9_
 
-- [ ] 26. Smoke test and availability probe
-  - [ ] 26.1 Write `worker/smoke-test.sh`
+- [x] 26. Smoke test and availability probe
+  - [x] 26.1 Write `worker/smoke-test.sh`
     - A bash script (`curl`, `jq`) taking the base URL, with a `--full` flag. Read-only mode: `/healthz`, `/readyz`, `GET /entries` with both entries available, `GET /entries/:id/report` validated for shape. Full mode: the `bec` and `bec-planted` Runs through SSE with the phase order, the busy check with a second `POST`, the three bad-body checks (`UNKNOWN_ENTRY`, `INVALID_REQUEST`, a 2,000-byte body giving 413), the CORS checks (disallowed origin 403 without `Access-Control-Allow-Origin`, preflight 204), and a check that no `forge` process remains when run locally. One result line per step, exit 0 only if every step passes, total time within `2 × SEANCE_TIMEOUT_SECONDS + 120` seconds. It must run against a locally started image.
     - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6, 24.7, 24.8, 24.9, 24.10, 24.11, 24.12, 24.13, 24.15_
 
-  - [ ] 26.2 Write the GitHub Actions probe `.github/workflows/probe.yml`
+  - [x] 26.2 Write the GitHub Actions probe `.github/workflows/probe.yml`
     - `schedule` every 6 hours (`0 */6 * * *`) plus `workflow_dispatch`, running the read-only subset of `worker/smoke-test.sh` against the deployed URL taken from a repository variable `WORKER_URL`. Fail the job on any failed step, so the run history records each result. Add a comment with the 60-day inactivity rule and the 15 Jan 2027 commit date.
     - _Requirements: 23.6, 23.7, 23.8_
 
-- [ ] 27. Documentation and release procedure
-  - [ ] 27.1 Write `worker/README.md`
+- [x] 27. Documentation and release procedure
+  - [x] 27.1 Write `worker/README.md`
     - Document every route (method, path, request body, status codes, response fields, Error_Codes), `curl` examples for `GET /entries`, `GET /entries/bec/report`, `POST /seances`, `GET /seances/:id`, `GET /seances/:id/events` (`curl -N`) and a Busy_Response, an `EventSource` example handling `phase`, `progress`, `heartbeat`, `done`, a side-by-side Busy and Rate_Limit_Response table distinguished by `error.code`, the Sandbox and the allow-list design (no user-supplied Solidity, cheatcode risk), the configuration table with defaults and ranges, the offline seed procedure (`worker/scripts/make-planted-seed.sh`), the always-on Machine and the burst behaviour (the first séance after a restart or deploy may be throttled), and the statement that this is a demonstration service with no authentication and no guarantee after 29 Jan 2027.
     - _Requirements: 19.4, 21.6, 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7_
 
-  - [ ] 27.2 Write `worker/RELEASE.md` (release procedure)
+  - [x] 27.2 Write `worker/RELEASE.md` (release procedure)
     - Commands to build, deploy from the repository root (`fly deploy . --config worker/fly.toml --ha=false`, build context is the repository root), verify (`fly config show`, `fly machine status`, `GET /healthz` version), wait 30 minutes after ready before the full smoke test (a séance costs about 30 CPU-seconds and 15 idle minutes earn about 56 s of burst balance, so two back-to-back séances need about 30 minutes), a stalled-push rule (if the image push stays at "pushing layer" for more than 10 minutes, cancel the deploy and rerun it; the first full deploy hung for over 30 minutes after "pushing layer", and a retry with the builder cache took about a minute), roll back (`fly releases`, `fly deploy --image <previous> --ha=false`). The weekly billing check on the Fly Billing page, the expected fixed accrual ($3.69 × elapsed days ÷ 30) and the action when the month-to-date bill exceeds it by more than $0.50 (investigate outbound transfer, set `DAILY_RUN_BUDGET` to 0 and deploy, or stop the Machine), the Free plan consequence above $5, the cost table ($3.69 Machine, $0.10 transfer, total $3.79 under the $4.00 ceiling), the dated step that a commit must be pushed by 15 Jan 2027 so the probe schedule stays enabled, the rule for two failed probes in a row (check `fly status` and `fly logs`, redeploy or roll back within 24 hours), and the production Vercel origin added to `ALLOWED_ORIGIN` by configuration with no preview origins and no wildcard.
     - _Requirements: 13.9, 20.7, 20.8, 20.9, 21.2, 21.6, 22.1, 22.3, 22.4, 22.5, 22.7, 22.8, 22.9, 23.7, 23.8_
 
