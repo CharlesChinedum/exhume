@@ -73,27 +73,23 @@ COPY worker/package.json worker/
 RUN pnpm install --frozen-lockfile
 COPY engine/ engine/
 COPY worker/ worker/
+# The seeds test reads graveyard/bec/seance-report.json (default path ../../graveyard).
+COPY graveyard/bec/ graveyard/bec/
 WORKDIR /repo/worker
-# esbuild bundles the engine CLI (and the Worker, once src/main.ts exists, task 24.1) into plain ESM. The banner
-# gives CommonJS dependencies (ajv) a `require`. JSON schemas are imported with `type: "json"` and are bundled,
-# so no schema files are copied. No tsx or other TypeScript loader exists at run time.
-RUN set -eu; \
-    banner="import { createRequire } from \"node:module\"; const require = createRequire(import.meta.url);"; \
-    pnpm exec esbuild ../engine/src/seance/cli.ts --bundle --platform=node --target=node24 --format=esm \
-      --loader:.json=json --banner:js="$banner" --outfile=dist/cli.js; \
-    if [ -f src/main.ts ]; then \
-      pnpm exec esbuild src/main.ts --bundle --platform=node --target=node24 --format=esm \
-        --loader:.json=json --banner:js="$banner" --outfile=dist/server.js; \
-    fi
-# The templates are read at run time with new URL("./templates/", import.meta.url), so they sit next to the bundles.
-RUN mkdir -p dist/templates && cp -r ../engine/src/seance/templates/. dist/templates/
+# `pnpm run bundle` (worker/package.json) bundles the Worker and the engine CLI into plain ESM. The banner gives
+# CommonJS dependencies (ajv) a `require`. JSON schemas are imported with `type: "json"` and are bundled, so no
+# schema files are copied. No tsx or other TypeScript loader exists at run time.
+RUN pnpm run bundle
+# The templates (copied to dist/templates/ by the bundle script) are read at run time with
+# new URL("./templates/", import.meta.url), so they sit next to the bundles.
 # Build checks (DD6, Requirement 20.16): fail the image build if a template or a bundle is missing or differs.
 RUN set -eu; \
     for f in Handler.sol Classifier.sol Seance.t.sol Witness.t.sol Replay.t.sol; do test -s "dist/templates/$f"; done; \
-    test -s dist/cli.js; \
-    if [ -f src/main.ts ]; then test -s dist/server.js; fi; \
+    test -s dist/server.js; test -s dist/cli.js; \
     diff -r ../engine/src/seance/templates dist/templates; \
     node dist/cli.js --help > /dev/null
+# Seed Reports must validate before the image is built (Requirement 6.17).
+RUN pnpm exec vitest --run test/seeds.test.ts
 
 ############################ measure (DD7, Requirement 27.9) ############################
 # Building this target needs worker/measure/measure.sh (task 9.2).
@@ -112,17 +108,13 @@ USER exhume
 # No ENTRYPOINT and no CMD. fly.measure.toml starts `sleep infinity` through [processes].
 
 ############################ runtime (last stage = default target) ############################
-# STATUS: written as the design specifies but NOT buildable yet. It needs worker/src/main.ts (task 24.1,
-# which makes the bundle stage emit dist/server.js) and worker/seeds/ (seed reports, tasks 14 and 24).
-# It is completed and verified in task 24.
 FROM toolchain AS runtime
 USER root
 RUN install -d -o exhume -g exhume -m 0700 /data /tmp/exhume-runs
 WORKDIR /app
 COPY --from=bundle --chown=root:root /repo/worker/dist/server.js /app/dist/server.js
 COPY --from=bundle --chown=root:root /repo/worker/dist/templates/ /app/dist/templates/
-# TODO(task 24): enable once worker/seeds/ exists (a COPY with a missing source fails the build).
-# COPY --chown=root:root worker/seeds/ /app/seeds/
+COPY --chown=root:root worker/seeds/ /app/seeds/
 COPY --chown=root:root graveyard/bec/ /app/graveyard/bec/
 RUN chmod -R go-w,a+rX /app \
  && for f in Handler.sol Classifier.sol Seance.t.sol Witness.t.sol Replay.t.sol; do test -s "/app/dist/templates/$f"; done \
@@ -130,9 +122,10 @@ RUN chmod -R go-w,a+rX /app \
  && ! test -e /app/.git && ! find /app -name '.env*' | grep -q .
 ENV NODE_ENV=production
 ENV GRAVEYARD_DIR=/app/graveyard
+ENV SEEDS_DIR=/app/seeds
 ENV PORT=8080
 ENV DATA_DIR=/data
 ENV RUN_TMP_ROOT=/tmp/exhume-runs
-USER exhume
+USER 10001
 EXPOSE 8080
 ENTRYPOINT ["node", "/app/dist/server.js"]

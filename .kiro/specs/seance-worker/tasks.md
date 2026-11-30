@@ -335,16 +335,16 @@ Notes that apply to the whole plan:
   - Run `pnpm --filter @exhume/worker exec tsc --noEmit`, `pnpm --filter @exhume/worker exec vitest --run`, and the full engine suite. All must pass.
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 24. Runtime image and Fly configuration
-  - [ ] 24.1 Bundle script and `runtime` target
+- [x] 24. Runtime image and Fly configuration
+  - [x] 24.1 Bundle script and `runtime` target
     - Add the `bundle` script to `worker/package.json`: esbuild of `src/main.ts` to `dist/server.js` (ESM, `--platform=node --target=node24`, `createRequire` banner) and `../engine/src/seance/cli.ts` to `dist/cli.js`, then copy `../engine/src/seance/templates/.` to `dist/templates/`. Complete the `bundle` stage of `worker/Dockerfile`: run it, run the template and bundle checks, run `pnpm exec vitest --run test/seeds.test.ts` (build fails on an invalid seed), and make the `runtime` stage as in the design: `/data` and `/tmp/exhume-runs` owned by uid 10001 with mode `0700`, `/app/dist/server.js`, `/app/dist/templates/`, `/app/seeds/`, `/app/graveyard/bec/` root-owned and not writable, checks that no `.git` or `.env*` exists in `/app`, `ENV GRAVEYARD_DIR=/app/graveyard`, numeric `USER exhume`, `EXPOSE 8080`, `ENTRYPOINT ["node", "/app/dist/server.js"]`. No `tsx` or other TypeScript loader is present.
     - _Requirements: 6.17, 20.1, 20.2, 20.3, 20.4, 20.12, 20.13, 20.14, 20.16, 20.17_
 
-  - [ ] 24.2 Write `worker/fly.toml`
+  - [x] 24.2 Write `worker/fly.toml`
     - As in the design: `primary_region = "iad"`, top-level `swap_size_mb = 512`, `[build]` with `dockerfile = "Dockerfile"` (no `build-target`) and `ignorefile = "Dockerfile.dockerignore"` (Fly resolves both relative to the folder of `worker/fly.toml`; the build context is the repository root, and the deploy command is `fly deploy . --config worker/fly.toml --ha=false`), `[http_service]` with `internal_port = 8080`, `force_https = true`, `auto_stop_machines = "off"`, `auto_start_machines = true`, `min_machines_running = 1`, a check on `/healthz` with `grace_period = "90s"`, `[[vm]]` `shared-cpu-1x` with `memory = "512mb"`, and the non-secret `[env]` values. The `app` name is a placeholder the user confirms in task 28.1. No volume, no secrets, no dedicated IPv4.
     - _Requirements: 20.5, 20.6, 20.8, 20.10, 21.1, 22.2, 22.10_
 
-  - [ ] 24.3 Build and verify the runtime image locally
+  - [x] 24.3 Build and verify the runtime image locally
     - `docker build --platform linux/amd64 -f worker/Dockerfile -t exhume-worker .`. Run the container, wait for `/readyz` 200, check `GET /entries` shows both entries available (seeds), and run `docker exec` as uid 10001 to confirm that writing under `/app`, `/opt`, `/usr`, and `/home/exhume` fails and that `/data` and `/tmp/exhume-runs` are writable. Run `worker/test/process-runner.test.ts` inside the image (`docker run --entrypoint` with the repository's test files, or a dedicated `test` target) so the `oom_score_adj` and ulimit assertions of task 16.2 execute on Linux. This is a local emulated run, not a measurement.
     - _Requirements: 14.2, 14.3, 14.12, 14.13, 20.3, 20.11, 20.12_
 

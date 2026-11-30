@@ -8,7 +8,7 @@
  * paths, so task 24.3 runs the same file inside the Docker image, where the Linux suite executes.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,7 @@ import {
   ALLOWED_SUBCOMMANDS,
   SCRIPT,
   SCRIPT_NO_OOM,
+  WRAPPER_SHELL,
   checkFoundryToml,
   createWorkerProcessRunner,
   type WorkerProcessRunnerConfig,
@@ -93,8 +94,19 @@ function alive(pid: number): boolean {
   } catch {
     return false;
   }
-  // A zombie still answers signal 0; ask ps for its state.
-  const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+  // A zombie still answers signal 0; read its state. The slim image has no `ps` (no procps), so on
+  // Linux the state comes from /proc/<pid>/stat (the field after the parenthesised command name).
+  let state: string;
+  if (process.platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      state = stat.slice(stat.lastIndexOf(")") + 2).charAt(0);
+    } catch {
+      return false;
+    }
+  } else {
+    state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
+  }
   return !state.startsWith("Z");
 }
 async function waitDead(pid: number, timeoutMs = 3000): Promise<void> {
@@ -224,6 +236,23 @@ describe("arguments are literal positional parameters", () => {
     const raw = await readFile(join(cwd, "argv.bin"), "utf8");
     expect(raw.split("\0").slice(0, -1)).toEqual(args);
     await expect(stat(marker)).rejects.toThrow();
+  });
+
+  // Regression (task 24.3): the wrapper ran under /bin/sh, which is dash on Debian. dash rejects
+  // `ulimit -u`, so every forge spawn in the image exited 2 before forge started.
+  it("the wrapper shell accepts its ulimit flags and forge sees both ceilings", async () => {
+    expect(WRAPPER_SHELL).toBe("/bin/bash");
+    const bin = join(binDir, "forge");
+    await writeFile(bin, '#!/bin/bash\nulimit -u > limits.txt\nulimit -n >> limits.txt\n');
+    await chmod(bin, 0o755);
+    const cwd = await newCwd();
+    const r = await makeRunner().run("forge", ["build"], { cwd, env: {}, timeoutMs: 5000 });
+    expect(r.stderr).toBe("");
+    expect(r.code).toBe(0);
+    expect((await readFile(join(cwd, "limits.txt"), "utf8")).trim().split("\n")).toEqual([
+      String(MAX_PIDS),
+      String(MAX_FILES),
+    ]);
   });
 
   it("the wrapper script is constant text", () => {

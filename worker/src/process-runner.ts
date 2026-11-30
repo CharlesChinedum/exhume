@@ -31,6 +31,12 @@ export const SCRIPT = 'echo 1000 > /proc/self/oom_score_adj && ulimit -u "$1" &&
 /** The same wrapper without the `oom_score_adj` step, for hosts without `/proc` (macOS). */
 export const SCRIPT_NO_OOM = 'ulimit -u "$1" && ulimit -n "$2" && shift 2 && exec "$@"';
 
+/**
+ * The shell that runs the wrapper. Not `/bin/sh`: on Debian that is dash, whose `ulimit` has no
+ * `-u` (it spells the process limit `-p`), so every forge spawn exited 2 in the image. macOS
+ * `/bin/sh` is bash, where `-p` is the read-only pipe size. bash spells it `-u` on both hosts.
+ */
+export const WRAPPER_SHELL = "/bin/bash";
 export const ALLOWED_SUBCOMMANDS: readonly string[] = ["build", "test"];
 /** Per-call environment names the engine may add (engine `buildForgeArgs`). */
 export const ALLOWED_CALL_ENV: readonly string[] = ["SEANCE_RECORD", "FOUNDRY_INVARIANT_SHRINK_RUN_LIMIT"];
@@ -143,7 +149,7 @@ export function createWorkerProcessRunner(config: WorkerProcessRunnerConfig): Wo
         let child;
         try {
           child = spawn(
-            "/bin/sh",
+            WRAPPER_SHELL,
             ["-c", script, "forge-wrapper", String(config.maxPids), String(config.maxFiles), config.forgeBin ?? cmd, ...args],
             { cwd: opts.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true },
           );

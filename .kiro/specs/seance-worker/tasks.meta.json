@@ -782,6 +782,54 @@
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1795953953327
       }
+    ],
+    "24.1 Bundle script and `runtime` target": [
+      {
+        "executionId": "456c991d-7ff1-45ef-9abb-df2e76faa1ff",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796075101699
+      },
+      {
+        "executionId": "456c991d-7ff1-45ef-9abb-df2e76faa1ff",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796075161265
+      }
+    ],
+    "24.2 Write `worker/fly.toml`": [
+      {
+        "executionId": "456c991d-7ff1-45ef-9abb-df2e76faa1ff",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796075101883
+      },
+      {
+        "executionId": "456c991d-7ff1-45ef-9abb-df2e76faa1ff",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796075161362
+      }
+    ],
+    "24.3 Build and verify the runtime image locally": [
+      {
+        "executionId": "f85256bf-6fdf-4eaa-bf03-bf17b0f6aabd",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796075422278
+      },
+      {
+        "executionId": "b1972d15-6702-4251-ae80-3af489e3bb9c",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796076111837
+      },
+      {
+        "executionId": "b1972d15-6702-4251-ae80-3af489e3bb9c",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796077331544
+      }
+    ],
+    "24. Runtime image and Fly configuration": [
+      {
+        "executionId": "b1972d15-6702-4251-ae80-3af489e3bb9c",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796077331596
+      }
     ]
   }
 }

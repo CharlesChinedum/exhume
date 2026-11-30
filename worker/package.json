@@ -7,6 +7,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "bundle": "esbuild src/main.ts --bundle --platform=node --target=node24 --format=esm --loader:.json=json --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/server.js && esbuild ../engine/src/seance/cli.ts --bundle --platform=node --target=node24 --format=esm --loader:.json=json --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/cli.js && rm -rf dist/templates && mkdir -p dist/templates && cp -R ../engine/src/seance/templates/. dist/templates/",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run"
   },

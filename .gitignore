@@ -16,3 +16,4 @@ seance-out/
 # Environment variables (the worker reads these); commit only the example
 .env*
 !.env.example
+worker/dist/
