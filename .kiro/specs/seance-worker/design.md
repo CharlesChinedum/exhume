@@ -340,7 +340,7 @@ On `failed` or `timed-out`, Progress keeps the last live value, or `partialCount
 | `REPORT_WRITE_FAILED` | `failed` | 200 (embedded) | `REPORT_WRITE_FAILED` |
 | `ACCEPTANCE_FAILED` | `failed` | 200 (embedded) | `ACCEPTANCE_FAILED` (`error.details.failed` = condition names) |
 | `SEANCE_FAILED` | `failed` | 200 (embedded) | `SEANCE_FAILED` (message replaced, Requirement 10.9) |
-| `MISSING_INPUT` / `INVALID_INPUT` / `AUTOPSY_REJECTED` | n/a — these only occur loading graveyard input before a Run starts | 500 at `POST /seances` | `INTERNAL` |
+| `MISSING_INPUT` / `INVALID_INPUT` / `AUTOPSY_REJECTED` | `failed` | 200 (embedded) | the engine code itself (Requirement 10.6), with a fixed generic message |
 | (process-limit kill: pids/files) | `failed` | 200 (embedded) | `SEANCE_FAILED` |
 | (OOM-killed `forge`) | `failed` | 200 (embedded) | `SEANCE_FAILED` |
 | (worker-induced SIGTERM at shutdown) | `failed` | 200 (embedded) | `SHUTTING_DOWN` |
@@ -414,6 +414,7 @@ An alternative was `choom` / `prlimit` from `util-linux`, which avoid a shell. T
 | `PORT` | `8080` | 19.1 |
 | `ALLOWED_ORIGIN` | `http://localhost:3000` | 13.1 |
 | `GRAVEYARD_DIR` | `/app/graveyard` | 19.1 |
+| `SEEDS_DIR` | `/app/seeds` (absolute path; the directory that holds `bec-planted.json`) | 6.9, 19.1 |
 | `DATA_DIR` | `/data` | 6.9, 19.1 |
 | `RUN_TMP_ROOT` | `/tmp/exhume-runs` | 14.5, 19.1 |
 | `SEANCE_TIMEOUT_SECONDS` | `300` | 16.1 |
@@ -602,6 +603,7 @@ RUN chmod -R go-w,a+rX /app \
  && ! test -e /app/.git && ! find /app -name '.env*' | grep -q .
 ENV NODE_ENV=production
 ENV GRAVEYARD_DIR=/app/graveyard
+ENV SEEDS_DIR=/app/seeds
 USER exhume
 EXPOSE 8080
 ENTRYPOINT ["node", "/app/dist/server.js"]
@@ -650,6 +652,7 @@ swap_size_mb = 512                  # top-level, not inside [[vm]]
   PORT = "8080"
   ALLOWED_ORIGIN = "http://localhost:3000"
   GRAVEYARD_DIR = "/app/graveyard"
+  SEEDS_DIR = "/app/seeds"
   DATA_DIR = "/data"
   RUN_TMP_ROOT = "/tmp/exhume-runs"
   SEANCE_TIMEOUT_SECONDS = "300"
@@ -955,7 +958,7 @@ For any valid Record_File (setup lines with `idx` -1, 1 to `runs + 1` fuzz seque
 | `RATE_LIMITED` | 429 | a configured limit exceeded (`error.details.scope`) |
 | `CORS_ORIGIN_NOT_ALLOWED` | 403 | disallowed `Origin` |
 | `NOT_READY` | 503 | readiness check failing or shutting down |
-| `INTERNAL` | 500 | unexpected exception, or graveyard-load/plant failure before a Run starts |
+| `INTERNAL` | 500 | unexpected exception, planting failure before a Run starts, or the graveyard input failing to load before a Run exists at `POST /seances` (Requirement 3.11). A Run that ends with the engine codes `MISSING_INPUT`, `INVALID_INPUT` or `AUTOPSY_REJECTED` reports that engine code, not `INTERNAL` |
 
 Run-outcome errors (engine `SeanceError` codes) are never HTTP error statuses — they ride inside a 200 `GET /seances/:id` body or the SSE `done` event, per the "the failure belongs to the Run, not the HTTP request" rule (Requirement 10.4). Every error body validates against one JSON schema (`error.code`/`error.message`/`error.details?`), and every `error.code` the Worker emits is in the documented set above or the engine set in the mapping table — a vitest contract test asserts `SEANCE_ERROR_CODES` (engine) ⊆ the Worker's mapped codes (Requirement 26.8).
 
@@ -982,6 +985,15 @@ Run-outcome errors (engine `SeanceError` codes) are never HTTP error statuses �
 - **Daily budget resets on restart**, as noted in the config section — acceptable given the fixed-cost billing model, but means the budget is a soft CPU-load cap, not a hard spend cap.
 - **GitHub Actions schedule auto-disable.** A missed 15 Jan 2027 commit silently stops the external probe; there is no automated safeguard for this beyond the written release-procedure reminder.
 - **Engine progress/cancel gaps (Assumption A3).** The engine's `ProcessRunner` has no cancellation hook and no progress callback; the Worker's entire progress and phase-tracking design is built around *inference* from argv and file polling rather than a first-class API, which is inherently a bit fragile to engine-internal changes (mitigated by the contract test in Testing Strategy, but that test only catches drift, it doesn't prevent the underlying coupling).
+
+## Implementation notes
+
+- The run manager calls `resolveDeps`, drops `graveyardRoot`, and then calls `runSeanceWithDeps`. The engine entry `runSeance` always fills `graveyardRoot`, so it would write a report into the graveyard.
+- SSE event ids count per connection, not per run. Per-client progress throttling would leave gaps in a per-run counter.
+- `/healthz` still applies the CORS origin check, so a disallowed browser Origin gets 403. Fly's checks send no Origin.
+- The 429 `BUSY` body has the top-level keys `busy` and `cachedReport` besides `error`. `ERROR_BODY_SCHEMA` allows exactly those two optional extra keys.
+- `phaseFromArgv` accepts any digits for k: `^Witness11$` gives witness with k 11, and `^Witness01$` gives k 1. The engine only ever emits k 1..10.
+- The disk-limit kill is logged with the `run-killed` reason `disk`.
 
 ## Deviations and clarifications
 

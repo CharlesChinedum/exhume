@@ -520,7 +520,8 @@ describe.skipIf(skip !== "")(`cli: real BEC run${skip ? ` (skipped: ${skip})` : 
       const code = await new Promise<number | null>((res) => child.on("close", res));
       expect(code, `${out.slice(0, 2000)}\n${errText.slice(-2000)}`).toBe(0);
       const parsed = parseReport(out);
-      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) writeFileSync(`/tmp/exhume-flake-${process.pid}.json`, out);
+      expect(parsed.ok, `${JSON.stringify(parsed, null, 2)}\n${out.slice(0, 2000)}`).toBe(true);
       if (parsed.ok) expect(validateReport(parsed.value).ok).toBe(true);
       const path = join(root, "bec", "seance-report.json");
       expect(existsSync(path)).toBe(true);

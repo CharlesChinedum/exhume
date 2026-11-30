@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "smol-toml": "^1.9.1",
