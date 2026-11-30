@@ -429,7 +429,7 @@ Restarts (deploys, crashes, host migration) are tolerated: after a restart the S
 16. THE image build SHALL fail WHEN `dist/templates/Handler.sol` or any other Solidity template that the Séance_Engine reads at run time is missing from the bundle output.
 17. THE image build SHALL bundle the JSON schemas that the Séance_Engine reads (the Report_Schema and the autopsy schema) into the JavaScript bundle and SHALL NOT copy the schema files into the image as separate files.
 18. THE `[build]` section of `worker/fly.toml` SHALL set `dockerfile = "Dockerfile"` and `ignorefile = "Dockerfile.dockerignore"`, because Fly Machine builds resolve `dockerfile` and `ignorefile` relative to the folder of the TOML file.
-19. THE release procedure SHALL run every deploy from the repository root as `fly deploy . --config worker/fly.toml --ha=false`, so that the build context contains `graveyard/` and `engine/`.
+19. THE release procedure SHALL run every deploy from the repository root as `fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)`, so that the build context contains `graveyard/` and `engine/`.
 20. IF the image push of a deploy shows no progress for more than 10 minutes, THEN THE release procedure SHALL instruct the maintainer to cancel the deploy and run the same command again, because a retry with the builder cache finished in about 1 minute after a first deploy hung for over 30 minutes after the message `pushing layer`.
 21. THE maintainer SHALL run every `fly` command (create app, deploy, ssh, destroy, and any other), and THE automation harness SHALL NOT run `fly`, and THE release procedure SHALL give the exact command line for each `fly` step.
 

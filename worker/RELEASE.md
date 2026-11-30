@@ -9,10 +9,12 @@ App name: `exhume-worker` (see `worker/fly.toml`).
 Run from the repository root. The build context is the repository root.
 
 ```sh
-fly deploy . --config worker/fly.toml --ha=false
+fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
 ```
 
-`--ha=false` keeps a single Machine.
+`--ha=false` keeps a single Machine. `--build-arg WORKER_VERSION=...` bakes the short commit SHA into the image, and the Worker reports it as `version` in `/healthz`.
+
+The working tree must be clean and everything committed before you deploy, so that the SHA identifies exactly what is deployed. Check with `git status --short` (it must print nothing).
 
 ### Stalled push rule
 
@@ -26,7 +28,7 @@ fly machine status <machine-id> -a exhume-worker
 curl https://exhume-worker.fly.dev/healthz
 ```
 
-Check that the Machine is `started`, the config matches `worker/fly.toml`, and the `version` in the `/healthz` response is the one you just built.
+Check that the Machine is `started`, the config matches `worker/fly.toml`, and the `version` in the `/healthz` response equals `git rev-parse --short HEAD`.
 
 ## 3. Wait before the full smoke test
 

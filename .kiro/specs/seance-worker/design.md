@@ -485,7 +485,7 @@ Origins read once at startup from `ALLOWED_ORIGIN` (comma-separated), validated 
 ```dockerfile
 # syntax=docker/dockerfile:1
 # worker/Dockerfile. Build context: the repository root.
-#   fly deploy . --config worker/fly.toml --ha=false            # default target: runtime
+#   fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)            # default target: runtime
 #   fly deploy . --config worker/fly.measure.toml --ha=false    # target: measure (build-target in the toml)
 # Run from the repository root (the `.` is the build context). Both tomls name the Dockerfile as
 # `dockerfile = "Dockerfile"`, which Fly resolves relative to the toml's folder (worker/).
@@ -671,7 +671,7 @@ Non-secret only (Requirement 20.8/14.8 — zero Fly secrets exist for this app).
 fly apps create exhume-worker --org personal
 
 # build & deploy, exactly one Machine (the `.` is the build context)
-fly deploy . --config worker/fly.toml --ha=false
+fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
 
 # verify
 fly config show --app exhume-worker | grep -A2 auto_stop_machines

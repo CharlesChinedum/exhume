@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # worker/Dockerfile. Build context: the repository root.
-#   fly deploy --config worker/fly.toml --ha=false            # default target: runtime
+#   fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)   # default target: runtime
 #   fly deploy --config worker/fly.measure.toml --ha=false    # target: measure (build-target in the toml)
 #   docker build --platform linux/amd64 --target measure -f worker/Dockerfile -t exhume-measure .
 # Stage order is fixed: toolchain, bundle, measure, runtime (last = default target).
@@ -126,6 +126,8 @@ ENV SEEDS_DIR=/app/seeds
 ENV PORT=8080
 ENV DATA_DIR=/data
 ENV RUN_TMP_ROOT=/tmp/exhume-runs
+ARG WORKER_VERSION=dev
+ENV WORKER_VERSION=${WORKER_VERSION}
 USER 10001
 EXPOSE 8080
 ENTRYPOINT ["node", "/app/dist/server.js"]

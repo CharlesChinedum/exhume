@@ -1,7 +1,7 @@
 # Production config for the séance Worker (spec: seance-worker, task 24.2).
 #
 # Deploy from the repository root (build context = repo root; do NOT pass --dockerfile):
-#   fly deploy . --config worker/fly.toml --ha=false
+#   fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
 #
 # Path rule: Fly resolves [build] dockerfile and ignorefile RELATIVE TO THIS
 # TOML'S FOLDER (worker/), even when given an absolute path.

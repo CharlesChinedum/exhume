@@ -466,7 +466,7 @@ Fly commands are run by the maintainer. The exact commands for deploying, verify
 
 ```sh
 # from the repository root
-fly deploy . --config worker/fly.toml --ha=false
+fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
 fly releases -a exhume-worker
 fly deploy --image <previous-image> --ha=false -a exhume-worker   # roll back
 ```
