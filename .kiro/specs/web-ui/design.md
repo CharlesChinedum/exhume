@@ -1,0 +1,437 @@
+# Design Document
+
+## Overview
+
+The Web_App is a new `web/` package: a statically generated Next.js App Router site with two pages (`/` and `/graveyard/[id]`) that present the BEC and BEC-planted entries through the Exhume flow, plus one client component that drives a live séance against the deployed worker. Every page is rendered at build time from files already in the repository (`graveyard/bec/*`, `worker/seeds/bec-planted.json`, `engine/src/seance/schemas/seance-report.schema.json`); no page handler reads these files at request time, and the Web_App has no server-side route of its own beyond what Next.js needs to serve static HTML and the client JS bundle.
+
+The browser talks to the worker directly, exactly as documented in `worker/README.md` sections 3–6. The only Web_App logic with meaningful state is the séance run state machine (`Run_Tracker`), implemented as a pure reducer so its reconnect/backoff/poll-fallback behaviour (Requirement 7) can be tested without a real `EventSource`.
+
+Two blocking findings surfaced during research, both resolved in the maintainer's answers and recorded here:
+
+- **`ALLOWED_ORIGIN` accepts a comma-separated list.** `worker/src/config.ts`'s `origins()` (lines 103–113) splits on `,`, trims each part, and validates each with `parseOrigin`. The Requirement 14.5 value `https://<Production_Host>,http://localhost:3000` is accepted without a worker code change. Not blocking.
+- **`plantAllowanceBug` has no imports.** `engine/src/seance/planting.ts` imports nothing (no `node:*`, no sibling module) and only does string search/replace with a built-in `RegExp`. Importing it into the one build-time loader module that never ships to the browser is safe, confirmed by reading the file (reproduced in "Data Loader" below).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    subgraph BuildTime["Build time (next build)"]
+        GF["graveyard/bec/*, worker/seeds/bec-planted.json, engine schema"] --> DL["Data Loader (web/src/data/*)"]
+        DL --> SSG["generateStaticParams + page modules"]
+        SSG --> HTML["Static HTML + RSC payload"]
+    end
+    subgraph Browser["Browser (client components only)"]
+        SP["SeancePanel (client component)"] --> WC["Worker client (web/src/worker/*)"]
+        WC -->|fetch| W["Séance worker (fly.dev)"]
+        WC -->|EventSource| W
+        SP --> RT["Run_Tracker reducer"]
+    end
+    HTML --> Browser
+```
+
+- **Static generation for everything except the séance panel.** `web/next.config.ts` and the two route modules (`app/page.tsx`, `app/graveyard/[id]/page.tsx`) are server components with no `"use client"` directive; `app/graveyard/[id]/page.tsx` exports `generateStaticParams` returning `[{ id: "bec" }, { id: "bec-planted" }]`. The only client component is `SeancePanel` (Requirement 6, 7, 8), rendered inside the Séance step of the otherwise-static `Entry_Page`. No state library is used: `SeancePanel` owns one `useReducer(runTrackerReducer, initialRunState)` and the small amount of surrounding UI state (whether the watch-busy-run action was taken) fits in a couple of `useState` calls, which is simpler than adding a dependency for a single component tree.
+- **No CSS framework.** Global styles and CSS Modules (`web/src/app/globals.css`, `*.module.css`), which Next.js supports with zero extra dependencies, are enough for the theme tokens, focus styles, and 375 px layout rules of Requirement 11. Pulling in Tailwind or similar would add a build dependency for a four-page, dark-theme-only site.
+- **Type-only engine boundary.** Every Web_App module except the one Data Loader submodule that calls `plantAllowanceBug` imports engine values with `import type` only (`verbatimModuleSyntax` is already on in `engine/tsconfig.json`, so a value import that should have been type-only is a compile error in `engine`, but `web/`'s own `tsconfig.json` must set the same flag to get the same enforcement on its side of the import). `@exhume/engine`'s `package.json` has no `exports` field, so imports use the same relative path pattern the worker already uses (`"../../engine/src/seance/index.js"`), not a package subpath.
+
+## Components and Interfaces
+
+### Package layout
+
+```
+web/
+  package.json            # name "web" (so `pnpm --filter web ...` works), private
+  tsconfig.json            # strict, verbatimModuleSyntax, extends nothing shared (standalone, like engine/worker)
+  next.config.ts            # NEXT_PUBLIC_WORKER_URL check, externalDir + outputFileTracingRoot (see "Build spike result")
+  vitest.config.ts
+  src/
+    app/
+      layout.tsx            # theme tokens, page title default, html lang
+      page.tsx               # Graveyard_Page (static)
+      graveyard/[id]/page.tsx # Entry_Page (static, generateStaticParams, notFound() for other ids)
+      globals.css
+    data/
+      static-data.ts         # Data_Loader: reads graveyard/ and worker/seeds/, validates, returns typed result
+      static-data.test.ts
+      planted-port.ts         # the ONE module that imports `plantAllowanceBug` as a value
+      planted-port.test.ts
+    diff/
+      line-diff.ts            # wraps the `diff` package, CRLF normalisation, reconstruction-safe types
+      line-diff.test.ts
+    worker/
+      client.ts               # typed fetch wrappers for the 5 allowed requests + response parsing
+      client.test.ts
+      errors.ts                # Fixed_Message_Table, built from the same codes as worker/src/errors.ts
+      errors.test.ts
+    run-tracker/
+      reducer.ts               # pure Run_Tracker state machine
+      reducer.test.ts
+      use-run-tracker.ts        # thin hook: wires reducer to EventSource/fetch/timers (timers injectable)
+    components/
+      ReportView.tsx
+      ReportView.test.tsx
+      DiffView.tsx
+      AutopsyView.tsx
+      SeancePanel.tsx           # "use client"
+      HonestyStatement.tsx
+      ClassBadge.tsx
+    bundle-check/
+      no-engine-leak.test.ts    # Requirement 9.9/9.10/12.9: greps the built client bundle
+```
+
+`web/package.json` adds `web` as a third pnpm-workspace member (`pnpm-workspace.yaml` already globs by directory name listed explicitly, so it needs the new line `- web`).
+
+### `next.config.ts`: build-time file access and the Worker_URL check
+
+```ts
+import type { NextConfig } from "next";
+import path from "node:path";
+
+// process.cwd() is web/ under `pnpm --filter web ...` and on Vercel with root directory web/.
+const repoRoot = path.resolve(process.cwd(), "..");
+
+function checkWorkerUrl(): void {
+  const raw = process.env.NEXT_PUBLIC_WORKER_URL;
+  const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+  if (!isBuild) return; // `next dev` runs in Static_Only_Mode when unset (Requirement 10.8)
+  if (raw === undefined || raw === "" || !/^https:\/\//.test(raw)) {
+    throw new Error(
+      `next.config.ts: NEXT_PUBLIC_WORKER_URL must be set to an https:// URL for \`next build\` (got ${JSON.stringify(raw ?? null)}).`,
+    );
+  }
+}
+checkWorkerUrl();
+
+const nextConfig: NextConfig = {
+  outputFileTracingRoot: repoRoot, // lets the build trace ../graveyard and ../worker/seeds inputs
+  experimental: { externalDir: true }, // allows the relative import of ../engine/src TS; kept only if the spike shows it is needed
+};
+export default nextConfig;
+```
+
+`outputFileTracingRoot` only affects what Next.js traces for the deployment output. `next.config.ts` is evaluated with `process.cwd()` equal to `web/`, so `path.resolve(process.cwd(), "..")` is the repository root. The exact option set (`experimental.externalDir`, `turbopack.root`, `outputFileTracingRoot`) is whatever the build spike (task 1) shows is needed; the result is recorded in "Build spike result" below.
+
+### Build spike result
+
+Filled in by task 1 of `tasks.md`. Until then this subsection is a placeholder.
+
+- Next.js version:
+- Options needed in `next.config.ts` (`experimental.externalDir`, `turbopack.root`, `outputFileTracingRoot`, other):
+- Bundler used by `next build` (Turbopack or webpack):
+- Result of the out-of-root import `../../engine/src/seance/planting.ts` (value import of `plantAllowanceBug`):
+- Result of `pnpm --filter web build` from a clean state:
+- Fallback needed (yes or no; if yes, the user decides before any further work):
+
+### Loader path resolution
+
+Page modules are bundled into `.next/server` during `next build`, so `import.meta.dirname` and `__dirname` of a loader module do not point at `web/src/data`. The Data_Loader therefore never uses `import.meta.dirname`, `__dirname`, or `import.meta.url` to find files. It resolves every input from `process.cwd()`, which is `web/` under `pnpm --filter web ...` and on Vercel with root directory `web/`:
+
+```ts
+import path from "node:path";
+
+export function repoPath(cwd: string, ...segments: string[]): string {
+  return path.resolve(cwd, "..", ...segments);
+}
+// loadStaticData(cwd = process.cwd()) reads, for example:
+//   repoPath(cwd, "graveyard", "bec", "BecToken.sol")
+//   repoPath(cwd, "graveyard", "bec", "port.golden.sol")
+//   repoPath(cwd, "graveyard", "bec", "autopsy.json")
+//   repoPath(cwd, "graveyard", "bec", "seance-report.json")
+//   repoPath(cwd, "worker", "seeds", "bec-planted.json")
+//   repoPath(cwd, "engine", "src", "seance", "schemas", "seance-report.schema.json")
+```
+
+`loadStaticData` takes an optional `cwd` argument (default `process.cwd()`) so tests can point it at a temporary directory. Every failure message names the missing or invalid file and the `cwd` used, for example `static-data: cannot read /tmp/graveyard/bec/BecToken.sol (cwd: /tmp/x): ENOENT`.
+
+### Data Loader (`src/data/static-data.ts`, `src/data/planted-port.ts`)
+
+Two modules split by import safety:
+
+- `static-data.ts` resolves paths as described in "Loader path resolution", then reads and validates `BecToken.sol`, `port.golden.sol`, `autopsy.json`, `seance-report.json`, and `bec-planted.json`, and imports `seanceReportSchema` and `Ajv2020` (type- and value-level — `ajv` is a plain npm dependency already used by `engine` and `worker`, not an engine re-export) to validate the two reports. It imports engine **types only** (`import type { SeanceReport } from "../../../engine/src/seance/index.js"`).
+- `planted-port.ts` is the only module in `web/` that imports `plantAllowanceBug` as a value: `import { plantAllowanceBug } from "../../../engine/src/seance/planting.ts"`. It takes the `port.golden.sol` text from `static-data.ts` and returns the Planted_Port text, or throws when the statement is not found exactly once (Requirement 3.6, delegated verbatim to the engine's own check — see Overview).
+
+```ts
+// src/data/static-data.ts (shape)
+export interface StaticData {
+  legacySource: string;      // BecToken.sol, as-is (CRLF)
+  golden: string;             // port.golden.sol, as-is (LF)
+  planted: string;             // output of plantAllowanceBug(golden)
+  autopsy: AutopsyFile;         // validated against autopsy-v1.schema.json (reused from engine, type-only + ajv)
+  becReport: SeanceReport;      // validated against seance-report.schema.json
+  plantedReport: SeanceReport;   // validated against seance-report.schema.json
+}
+export function loadStaticData(cwd?: string): StaticData; // cwd defaults to process.cwd(); throws Error naming the file and the cwd
+```
+
+Failure behaviour (Requirement 9.3–9.6): every read is wrapped so a missing file, invalid UTF-8, invalid JSON, or schema failure throws `new Error("<absolute path> (cwd: <cwd>): <reason>")`, which `next build` surfaces as a build failure (Next.js fails the build whenever a page module or `generateStaticParams` throws). The line-existence check (9.6) reads `legacySource.split(/\r\n|\n/)` and confirms `lines[site.location.line - 1]` exists for every Autopsy_File site.
+
+A lint/test guard (Requirement 9.9, 12.10) scans every `.ts`/`.tsx` file under `src/` except `src/data/planted-port.ts` for a value import from `engine/`, failing if found; this is a `vitest` test (`src/data/engine-import-guard.test.ts`) using a regex over file text (`import\s+\{[^}]*\}\s+from\s+["'].*engine`) rejecting any such import line that lacks the word `type`.
+
+### Diff rendering (`src/diff/line-diff.ts`, `src/components/DiffView.tsx`)
+
+**Library:** the `diff` package (`Diff.diffLines(oldStr, newStr)`), per the maintainer's choice. It returns a list of `{ value, added?, removed?, count? }` line groups; `line-diff.ts` normalises each input by stripping a trailing `\r` from every line before calling `diffLines` (Requirement 3.9 — `BecToken.sol` is CRLF, `port.golden.sol`/the Planted_Port are LF) and flattens the result into one typed list:
+
+```ts
+export type DiffLine = { kind: "same" | "add" | "remove"; text: string };
+export function lineDiff(oldText: string, newText: string): DiffLine[];
+```
+
+**Rendering choice: unified, not side-by-side.** At 375 px there is no room for two source columns next to line numbers without horizontal scrolling of the page (Requirement 11.3), so `DiffView` renders one column: each `DiffLine` as a `<div>` row with a leading marker character (`+`, `-`, or a space) in a dedicated `<span>` before the code text, plus a CSS class (`diff-add`/`diff-remove`/`diff-same`) for colour — the marker character satisfies "identifiable by a text marker and not by colour alone" (Requirement 3.1/3.3) independently of the CSS. Line 257 of `BecToken.sol` (Requirement 2.6) and line 85 of `port.golden.sol` get an additional `data-flagged="true"` attribute and a `▶` marker glyph placed in the Autopsy step's source view (a separate, non-diff, line-numbered `<pre>` rendering of `legacySource`), not inside `DiffView` itself, since the highlighted-line requirement (Requirement 2.5) applies to the Legacy_Source view, while the Planted_Change line (Requirement 3.3) is identified by being the diff's one `remove` row.
+
+### Autopsy view (`src/components/AutopsyView.tsx`)
+
+Renders, for each `autopsy.sites[]` entry: `function`, `operator`, each `operands[]` with `name`/`type`, and each `precondition[].hint` (Requirement 2.3), next to a line-numbered `<pre>` of `legacySource` with the `location.line` row marked (Requirement 2.4–2.6). `bec-planted`'s Entry_Page reuses the same `AutopsyView` fed with `staticData.autopsy` and `staticData.legacySource` (the `bec` files) and renders `HonestyStatement`'s sibling note from Requirement 2.7 ("the autopsy and legacy source shown are those of `bec`") directly above it.
+
+### Report view (`src/components/ReportView.tsx`, `ClassBadge.tsx`)
+
+Field-by-field mapping from `Report_Schema`, read only through a narrow `ReportViewProps { report: SeanceReport }` (type-only engine import):
+
+| Report_Schema field | Rendered as |
+|---|---|
+| `counts.match`, `counts["reason-modernised"]`, `counts.exorcised`, `counts["port-bug"]` | Four `ClassBadge` cells: symbol + text label + count + `Class_Explanation` |
+| `totalCalls` | "`N` calls" |
+| `firstExorcismFuzzOrdinal` | ordinal, or "no exorcism was found" when `null` |
+| `exorcisms[]` | one row per Finding: `function`, `site` (`id` + `location.line`, or "unattributed"), Shrunk_Sequence (`precedingCalls` then the Finding's own call), each call's `function`/`sender`/`value`/`calldata` |
+| `portBugs[]` | same, plus `differingFields` |
+| `unshrunk`/`unshrunkReason` | "not shrunk — `<reason>`" badge on the Finding row |
+
+`ClassBadge` keeps the schema spelling (`port-bug`) as the value used for keys/data attributes and CSS class names, and only the human label says "port bug" (Requirement 4.1 uses the schema spelling in data, the display label differs — this is the one place the two spellings coexist, so the component takes a `classification: "match" | "reason-modernised" | "exorcised" | "port-bug"` prop and a co-located `const CLASS_LABEL: Record<Classification, string>` and `const CLASS_SYMBOL: Record<Classification, string>` map it to text + glyph, e.g. `match` → "●", `reason-modernised` → "◐", `exorcised` → "✕" (fully resolved, panic acknowledged), `port-bug` → "▲". `ReportView` never destructures a `Report` field outside this table (Requirement 4.11), enforced by keeping all field access inside one small set of typed accessor functions reviewed against the schema.
+
+### Worker client (`src/worker/client.ts`)
+
+Typed wrappers for exactly the five requests the worker documents for these use cases (`worker/README.md` §3–6):
+
+```ts
+export interface EntriesResponse { entries: EntrySummary[] }
+export async function getEntries(baseUrl: string): Promise<WorkerResult<EntriesResponse>>;
+export async function getEntryReport(baseUrl: string, entryId: string): Promise<WorkerResult<EntryReportResponse>>;
+export async function startSeance(baseUrl: string, entryId: string): Promise<WorkerResult<StartResponse | BusyResponse>>;
+export async function getRun(baseUrl: string, runId: string): Promise<WorkerResult<RunStatusResponse>>;
+export function openSeanceEvents(baseUrl: string, runId: string): EventSource; // thin wrapper, no parsing here
+```
+
+`WorkerResult<T> = { ok: true; value: T } | { ok: false; error: WorkerClientError }`, where `WorkerClientError` is one of `{ kind: "http"; status: number; code: ErrorCode | "UNKNOWN"; retryAfterSeconds?: number; busy?: BusyPayload; cachedReport?: CachedReportPayload }` or `{ kind: "network" }` or `{ kind: "parse" }`. Every response body is run through a small runtime validator (hand-written type guards, not a schema library — the shapes are small and fixed) before any field is trusted; a response that doesn't match the documented shape becomes `{ kind: "parse" }`, which `SeancePanel` always treats as Live_Unavailable (Requirement 7.9: raw error text and raw bodies are never shown — `client.ts` is the only place that sees them, and only `error.code` and `error.details.scope`/`retryAfterSeconds` cross into `WorkerClientError`). The `Retry-After` header is parsed with `Number.parseInt` and clamped to `>= 0`; a missing/invalid header falls back to the worker's documented default (5 s for `NOT_READY`; every other response uses its own `Retry-After`).
+
+### Run_Tracker reducer (`src/run-tracker/reducer.ts`)
+
+A pure function `runTrackerReducer(state: RunState, event: RunEvent): RunState`. States and events are closed unions so the reducer is exhaustive and the transition table below is directly checkable.
+
+**States:**
+
+| State | Fields |
+|---|---|
+| `idle` | — |
+| `starting` | — (POST in flight) |
+| `busy` | `activeRunId`, `retryAfterSeconds`, `cachedReport: SeanceReport \| null` |
+| `rateLimited` | `scope: "ip-requests" \| "ip-starts" \| "global-daily" \| "other"`, `retryAfterSeconds` |
+| `notReady` | `retryAfterSeconds`, `retriedOnce: boolean` |
+| `running` | `runId`, `phase: RunPhase \| null`, `progress: Progress \| null`, `streamState: "open"` |
+| `reconnecting` | `runId`, `phase`, `progress`, `failedAttempts: 1 \| 2 \| 3`, `delayMs: 2000 \| 4000 \| 8000` |
+| `polling` | `runId`, `phase`, `progress` |
+| `terminal` | `runId`, `status: "succeeded" \| "failed" \| "timed-out"`, `report: SeanceReport \| null`, `errorCode: string \| null` |
+| `unavailable` | `lastReport: SeanceReport \| null` |
+
+**Events:** `START_REQUESTED`, `START_OK { runId }`, `START_BUSY { busy, cachedReport }`, `START_RATE_LIMITED { scope, retryAfterSeconds }`, `START_NOT_READY { retryAfterSeconds }`, `START_FAILED` (network/parse), `STREAM_PHASE { phase }`, `STREAM_PROGRESS { progress }`, `STREAM_DONE { status, report, errorCode }`, `STREAM_ERROR`, `RECONNECT_TIMER_FIRED`, `RECONNECT_OPENED`, `POLL_RESULT { status, phase, progress, terminalData }`, `POLL_RUN_NOT_FOUND`, `POLL_NETWORK_ERROR`, `NOT_READY_RETRY_TIMER_FIRED`, `NOT_READY_RETRY_RESULT { ok, ... }`, `WATCH_BUSY_RUN`.
+
+**Transition table (selected; full table mirrors Requirement 6, 7, 8):**
+
+| From | Event | To | Notes |
+|---|---|---|---|
+| `idle` | `START_REQUESTED` | `starting` | Req 6.5 |
+| `starting` | `START_OK` | `running` (phase `null`, progress `null`, streamState `open`) | Req 6.6 |
+| `starting` | `START_BUSY` | `busy` | Req 7.1 |
+| `busy` | `WATCH_BUSY_RUN` | `running` | only when `busy.runId` is present, Req 7.2–7.3 |
+| `starting` | `START_RATE_LIMITED` | `rateLimited` | Req 7.4, 7.14 |
+| `starting` | `START_NOT_READY` | `notReady` (`retriedOnce: false`) | Req 7.12 |
+| `notReady` | `NOT_READY_RETRY_TIMER_FIRED` | `notReady` (unchanged; the hook re-sends the request) | — |
+| `notReady` | `NOT_READY_RETRY_RESULT{ok:true,...}` | `running`/`busy`/... per payload | `retriedOnce` forced `true` first |
+| `notReady` | `NOT_READY_RETRY_RESULT{ok:false}` | `unavailable` | only when `retriedOnce` was already `true`; Req 7.12 |
+| `running` | `STREAM_PHASE` / `STREAM_PROGRESS` | `running` | updates `phase`/`progress`; Req 6.8–6.9 |
+| `running` | `STREAM_DONE` | `terminal` | Req 6.10–6.11 |
+| `running` | `STREAM_ERROR` | `reconnecting` (`failedAttempts: 1`, `delayMs: 2000`) if no prior attempt pending; closes stream immediately (Req 7.6) and schedules `GET /seances/:id` |
+| `reconnecting` | `POLL_RESULT{status terminal}` | `terminal` | Req 7.7 |
+| `reconnecting` | `POLL_RESULT{status running}` (attempts < 3) | `reconnecting` (same `failedAttempts`, timer armed for `delayMs`) | Req 7.10 |
+| `reconnecting` | `RECONNECT_TIMER_FIRED` | `reconnecting` (hook opens new `EventSource`) | — |
+| `reconnecting` | `RECONNECT_OPENED` | `running` (`failedAttempts` reset) | Req 7.13 |
+| `reconnecting` | `STREAM_ERROR` (new stream also failed) | `reconnecting` (`failedAttempts + 1`, `delayMs` doubled, capped at 8000) or → `polling` once `failedAttempts` would exceed 3 | Req 7.10–7.11 |
+| `reconnecting`/`polling` | `POLL_RESULT{status running}` (attempts == 3, i.e. already polling) | `polling` (unchanged; next poll in 3 s) | Req 7.11 |
+| `polling` | `POLL_RESULT{status terminal}` | `terminal` | Req 7.7 |
+| `polling` | `POLL_RUN_NOT_FOUND` / `POLL_NETWORK_ERROR` | `unavailable` | Req 7.8 |
+| `reconnecting` | `POLL_RUN_NOT_FOUND` / `POLL_NETWORK_ERROR` | `unavailable` | Req 7.8 |
+| `terminal` | any event | `terminal` | absorbing: a terminal Run_State never leaves terminal (re-running starts a fresh reducer instance from `idle`) |
+| `unavailable` | any event | `unavailable` | absorbing within one followed Run |
+
+### `use-run-tracker.ts`: the thin hook
+
+```ts
+export interface RunTrackerDeps {
+  fetchImpl: typeof fetch;
+  openEventSource: (runId: string) => EventSource;
+  setTimeout: (fn: () => void, ms: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+}
+export function useRunTracker(baseUrl: string, entryId: string, deps?: Partial<RunTrackerDeps>): {
+  state: RunState;
+  holdSeance: () => void;
+  watchBusyRun: () => void;
+};
+```
+
+The hook contains no branching logic of its own beyond "translate a browser/network callback into a `RunEvent` and dispatch it"; every decision (which state to move to, when to schedule a timer, when to stop) lives in `reducer.ts`. Timers and the `EventSource` constructor are injected (defaulting to `globalThis.setTimeout`/`clearTimeout`/`(id) => new EventSource(...)`), which is what lets `reducer.test.ts` and `use-run-tracker.test.ts` run under `vitest` with fake timers and a fake `EventSource` instead of real network I/O.
+
+### Honesty statement placement
+
+`HonestyStatement.tsx` is one component rendered twice per `Entry_Page`: once inside the Autopsy step's wrapper and once inside the Resurrection step's wrapper (Requirement 5.1), each time with the same three fixed sentences (Requirement 5.2–5.4) as static JSX text, not data-driven — there is nothing to vary per entry.
+
+### Configuration
+
+Covered above under `next.config.ts`. `NEXT_PUBLIC_WORKER_URL` is read in exactly two places: `next.config.ts` (build-fail check) and `src/worker/client.ts`'s call sites get it passed in as `baseUrl` from `app/layout.tsx` reading `process.env.NEXT_PUBLIC_WORKER_URL` once (Next.js inlines `NEXT_PUBLIC_*` vars at build time for both server and client components). When unset in `next dev`, `baseUrl` is `undefined` and `SeancePanel` renders Static_Only_Mode (Static_Data content plus the unavailable note) without calling `client.ts` at all.
+
+### Accessibility
+
+- Focus styles: a global `:focus-visible` outline (2px, high-contrast against the dark theme) in `globals.css`, applied to links, the "Hold séance" button, and the watch-busy-run action (Requirement 11.5).
+- Keyboard: all interactive elements are native `<a>`/`<button>`, so tab order and activation are free; no `onClick`-only `<div>`.
+- 375 px: `DiffView`, `AutopsyView`'s source `<pre>`, and the calldata rows get `overflow-x: auto` inside a fixed-width container; the page body itself has no horizontal overflow.
+- `aria-live="polite"` region in `SeancePanel` that is updated with one sentence on every `STREAM_PHASE` and every terminal transition (Requirement 6.12), separate from the visual phase/progress display so repeated progress ticks don't spam the live region (progress counts are not announced, only phase changes and terminal status, matching "each change of Run_Phase and each terminal Run_Status" literally).
+
+### Theme tokens
+
+CSS custom properties in `:root` of `globals.css`: `--bg`, `--fg`, `--accent` (a restrained purple/orange), `--border`, `--mono-font-stack`, `--focus-ring`. Contrast of `--fg` on `--bg` and of badge text on badge background is checked against 4.5:1 by hand-picking values (e.g. `#e8e6f0` on `#15111c`) rather than a runtime check, since the palette is fixed and small (Requirement 11.6).
+
+## Data Models
+
+```ts
+// Re-exported/narrowed from engine types (import type only outside planted-port.ts)
+import type { SeanceReport, Finding, ClassificationCounts } from "../../../engine/src/seance/index.js";
+
+export type Classification = "match" | "reason-modernised" | "exorcised" | "port-bug";
+
+export interface AutopsySite {
+  id: string;
+  function: string;
+  operator: string;
+  operands: { kind: string; name: string; type: string }[];
+  location: { file: string; line: number; column: number };
+  precondition: { kind: string; hint: string }[];
+}
+export interface AutopsyFile { schemaVersion: string; contract: string; sites: AutopsySite[] }
+
+export interface StaticData {
+  legacySource: string;
+  golden: string;
+  planted: string;
+  autopsy: AutopsyFile;
+  becReport: SeanceReport;
+  plantedReport: SeanceReport;
+}
+
+export type DiffLine = { kind: "same" | "add" | "remove"; text: string };
+
+export type EntrySummary = {
+  id: string; name: string; description: string; contract: string; address: string;
+  network: string; solcVersion: string; optimizer: boolean; causeOfDeath: string;
+  plantedBugDemonstration: boolean;
+  lastReport: { available: boolean; generatedAt: string | null; source: "seed" | "run" | null;
+    runId: string | null; firstExorcismFuzzOrdinal: number | null; counts: ClassificationCounts | null };
+  busy: boolean;
+};
+
+export type RunPhase = "building" | "discovery" | "witness" | "replay";
+export type RunStatus = "running" | "succeeded" | "failed" | "timed-out";
+export type Progress = { phase: RunPhase; elapsedMs: number; calls: number; fuzzCalls: number;
+  counts: ClassificationCounts; firstExorcismFuzzOrdinal: number | null; updatedAt: string };
+
+// RunState / RunEvent unions: see "Run_Tracker reducer" above.
+```
+
+No Web_App type is a second definition of a wire shape the worker or engine already defines with authority; `SeanceReport`, `Finding`, and `ClassificationCounts` are imported as types from the engine, and `EntrySummary`/`Progress` mirror the worker's documented JSON shapes (worker/README.md §"GET /entries", §"GET /seances/:id") because the worker package exposes no shared type declaration file for its HTTP responses.
+
+## Correctness Properties
+
+*A property is a characteristic or behavior that should hold true across all valid executions of a system — essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
+
+### Property 1: Diff reconstruction
+
+For any two line-based texts `oldText` and `newText` (lines may or may not carry a trailing carriage return), computing `lineDiff(oldText, newText)` and then concatenating the `same` and `remove` lines in order SHALL reproduce the CRLF-normalised lines of `oldText`, and concatenating the `same` and `add` lines in order SHALL reproduce the CRLF-normalised lines of `newText`.
+
+**Validates: Requirements 3.2, 3.9**
+
+### Property 2: Report_View renders any schema-valid report without error
+
+For any `SeanceReport` value that satisfies the structural shape of the Report_Schema (varying `counts`, `totalCalls`, `firstExorcismFuzzOrdinal` including `null`, the length and contents of `exorcisms`/`portBugs`, and the shrunk/unshrunk and site-present/absent/unattributed variations of each `Finding`), rendering it with `ReportView` SHALL complete without throwing, and the four rendered count values SHALL equal `report.counts.match`, `report.counts["reason-modernised"]`, `report.counts.exorcised`, and `report.counts["port-bug"]`.
+
+**Validates: Requirements 4.10**
+
+### Property 3: Run_Tracker reconnect/backoff/poll-fallback invariants
+
+For any sequence of `RunEvent`s applied to the reducer starting from `running`, (a) the reducer never throws, (b) the number of consecutive failed Reconnect_Attempts recorded in the state only resets to 0 on a `RECONNECT_OPENED` event, (c) each `STREAM_ERROR` while `reconnecting` increases `failedAttempts` by exactly 1 and doubles `delayMs` up to the sequence 2000, 4000, 8000, (d) once `failedAttempts` would exceed 3 the state becomes `polling` and no further `delayMs`-based reconnect is scheduled, and (e) once the state is `terminal` or `unavailable`, no subsequent event changes it.
+
+**Validates: Requirements 7.6, 7.7, 7.8, 7.10, 7.11, 7.13**
+
+### Property 4: Reconnect equivalence (model-based)
+
+For any sequence of `STREAM_PHASE`/`STREAM_PROGRESS`/`STREAM_ERROR`/`POLL_RESULT` events that ends in a `STREAM_DONE` event with terminal data `D`, the `RunState` produced by folding the reducer over that sequence SHALL equal the `RunState` produced by applying a single `STREAM_DONE` event with the same data `D` to the `running` state.
+
+**Validates: Requirements 12.3**
+
+## Error Handling
+
+| Condition | Web_App behaviour | Requirement |
+|---|---|---|
+| `GET /entries` non-200, network error, or unparsable body | Graveyard_Page falls back to Static_Data for `bec` and `bec-planted`, shows unavailable note | 1.5, 1.6 |
+| `GET /entries/<id>/report` non-200/network/unparsable | Séance step keeps the Static_Data Report already shown; no Cached_Report replaces it | 6.1–6.3, 7.5 |
+| `POST /seances` → `BUSY` | `busy` state; show `cachedReport` or Static_Data Report; offer watch action if `busy.runId` present | 7.1–7.3 |
+| `POST /seances` → `RATE_LIMITED` (`ip-requests`/`ip-starts`/`global-daily`) | `rateLimited` state; scope sentence + `Retry-After` | 7.4 |
+| `POST /seances` → `RATE_LIMITED` (any other scope, e.g. future codes) | `rateLimited` state with the generic "too many requests" sentence | 7.14 |
+| `POST /seances`/any request → `NOT_READY` | `notReady` state; "The worker is starting"; auto-repeat once after `Retry-After`; on second failure → `unavailable` | 7.12 |
+| `EventSource.onerror` | close stream, `GET /seances/:id`; terminal → show result; running + attempts < 3 → backoff reconnect (2/4/8 s); running + attempts == 3 → 3 s polling; 404/network → `unavailable` | 7.6–7.11 |
+| Run ends `failed`/`timed-out` | Fixed_Message_Table sentence for `error.code` (fallback `INTERNAL` for unknown codes); `TIMEOUT` gets the extra warm-up sentence; last Cached_Report/Static_Data Report shown; button re-enabled | 8.1–8.6 |
+| Any worker error body | Only `error.code`/`details.scope`/`Retry-After`/`busy`/`cachedReport` cross out of `client.ts`; raw `message`, status line, and body are never rendered | 7.9 |
+| Static_Data file missing/invalid/non-schema-valid, or Planted_Change not found exactly once | Build fails with an error naming the file | 9.3–9.6, 3.6 |
+| `NEXT_PUBLIC_WORKER_URL` unset/non-https at `next build` | Build fails naming the variable | 10.7 |
+| `NEXT_PUBLIC_WORKER_URL` unset at `next dev` | Static_Only_Mode, no worker request attempted | 10.8 |
+
+## Testing Strategy
+
+**Unit and integration tests** (vitest):
+- `reducer.test.ts`: one example per terminal `Run_Status` (`succeeded`/`failed`/`timed-out`), `BUSY` with and without `busy.runId`, `RATE_LIMITED` for each of `ip-requests`/`ip-starts`/`global-daily`, `NOT_READY` then success and `NOT_READY` then a second failure, a stream error recovered via polling, a stream error ending in 404, the 2 s/4 s/8 s backoff sequence, and the switch to 3 s polling after 3 failures (Requirement 12.1, 12.2).
+- `static-data.test.ts`: loads the real files and asserts the two documented `ReportView`-relevant fixtures (counts 8081/56/184/0, `totalCalls` 8321, `firstExorcismFuzzOrdinal` 82, one `batchTransfer` exorcism at line 257 for `bec`; counts 7792/52/191/35, `totalCalls` 8070, `firstExorcismFuzzOrdinal` 7, one `batchTransfer` exorcism and one `transferFrom` port bug for `bec-planted`) (Requirement 12.4, 12.5); a cwd case (the loader finds all files when `cwd` is `web/`, the vitest cwd under `pnpm --filter web exec vitest`); a wrong-cwd case (`cwd` set to an unrelated temp directory) asserting the error names the missing file and the cwd (Requirements 9.12, 12.12); a missing-file case using a temp copy with one file deleted, asserting the thrown error names the file (Requirement 12.6); validates both real reports against `seance-report.schema.json` with `ajv` (Requirement 12.8).
+- `planted-port.test.ts`: asserts the Planted_Port differs from the Golden_Port by exactly the removal of line 85 of the real `port.golden.sol` (Requirement 12.7).
+- `errors.test.ts`: asserts the Web_App's `Fixed_Message_Table` equals, code for code, the `fixedMessage()` output importable from `worker/src/errors.ts` for every code in Requirement 8.2 (Requirement 12.11) — this is a plain object-equality unit test, not a property, since the mapping is a fixed finite table.
+- `engine-import-guard.test.ts`: static source-text check that every engine import outside `src/data/planted-port.ts` is `import type` (Requirement 9.9, 12.10).
+- `no-engine-leak.test.ts`: runs after `next build` (or against a committed sample of `.next/static`), greps the emitted client JS for the identifier `plantAllowanceBug` and the string `expected exactly one allowance decrement`, asserting neither appears (Requirement 9.10, 12.9). This is a build-artifact check, not a property, because there is one build output to check, not a varying input space.
+- `client.test.ts`: example tests with mocked `fetch` for each documented response shape (200, `BUSY`, `RATE_LIMITED` ×4 scopes, `NOT_READY`, malformed body → `parse` error), asserting only the documented fields cross into `WorkerClientError`.
+- `ReportView.test.ts`: example tests against the two real report fixtures (same assertions as `static-data.test.ts`, rendered), plus an empty-findings case and an `unshrunk` case.
+
+**Property-based tests** (fast-check, ≥100 iterations each, see Correctness Properties):
+- Property 1 (diff reconstruction) — generator: arrays of short ASCII lines for `oldText`/`newText`, each line optionally suffixed with `\r`.
+- Property 2 (Report_View renders any schema-valid report) — generator: a hand-written `fc.record` builder for `SeanceReport` covering the varying fields listed in the property, built from the real reports as a structural template rather than full JSON-Schema-driven generation.
+- Property 3 (reducer invariants) — generator: `fc.array` of `RunEvent` values drawn from a weighted arbitrary that favours `STREAM_ERROR`/`POLL_RESULT`/timer-fired sequences.
+- Property 4 (reconnect equivalence) — generator: `fc.array` of non-terminal events followed by one `STREAM_DONE`, compared against the direct single-event path.
+
+Each property test is tagged `// Feature: web-ui, Property N: <title>` and configured with `{ numRuns: 100 }` or higher.
+
+## Vercel project settings and release order
+
+| Setting | Value |
+|---|---|
+| Project name | `exhume` |
+| Root directory | `web/` |
+| Include files outside the root directory in the Build Step | On |
+| Node.js version | 24.x |
+| Environment variable | `NEXT_PUBLIC_WORKER_URL = https://exhume-worker.fly.dev` (Production and Preview — Preview origins are not added to the worker's `ALLOWED_ORIGIN`, so a preview deployment runs in Static_Only_Mode for live features per Requirement 14.8, which is acceptable since previews are not the submission target) |
+| Framework preset | Next.js (auto-detected) |
+
+**Release order** (Requirement 14.4–14.7):
+
+1. Create the Vercel project `exhume` with the settings above and deploy `web/` (static-only is fine at this point; the worker's `ALLOWED_ORIGIN` does not yet include the production host, so `SeancePanel` runs in the unavailable-note fallback).
+2. Note the project's Production_Host (the stable `exhume...vercel.app` domain Vercel assigns to the project, not a per-deployment preview URL).
+3. The maintainer updates `worker/fly.toml`'s `[env] ALLOWED_ORIGIN` to `"https://<Production_Host>,http://localhost:3000"` and runs, by hand, from the repository root:
+   ```sh
+   fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
+   ```
+   This single redeploy is the only worker change; no Web_App task runs `fly`.
+4. Verify from a browser at the Production_Host that `POST /seances` and the event stream succeed (no `CORS_ORIGIN_NOT_ALLOWED`).
+
+## Notes on scope not covered by Correctness Properties
+
+IaC/Vercel settings (this section's table), the theme/accessibility requirements, and the honesty-statement/autopsy-view literal text are example- or configuration-level requirements, not properties: they do not vary with input, so they are covered by the unit tests above rather than by property-based tests, per the PBT-applicability guidance.
