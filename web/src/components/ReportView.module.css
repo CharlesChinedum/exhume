@@ -1,10 +1,11 @@
 .report {
   max-width: 100%;
+  min-width: 0;
 }
 
 .counts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: 0.75rem;
   margin: 0 0 1rem;
   padding: 0;
@@ -12,55 +13,152 @@
 }
 
 .count {
-  border: 1px solid var(--border, currentColor);
-  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--border);
+  padding: 0.75rem;
+  min-width: 0;
+}
+.count[data-class="match"] {
+  border-top-color: var(--c-match);
+}
+.count[data-class="reason-modernised"] {
+  border-top-color: var(--c-reason-modernised);
+}
+.count[data-class="exorcised"] {
+  border-top-color: var(--c-exorcised);
+}
+.count[data-class="port-bug"] {
+  border-top-color: var(--c-port-bug);
 }
 
 .countValue {
   display: block;
-  font-size: 1.5rem;
-  font-family: var(--mono-font-stack, monospace);
+  margin-top: 0.35rem;
+  font-size: 2rem;
+  line-height: 1.2;
+  font-family: var(--mono-font-stack);
+  font-variant-numeric: tabular-nums;
+}
+.count[data-class="match"] .countValue {
+  color: var(--c-match-text);
+}
+.count[data-class="reason-modernised"] .countValue {
+  color: var(--c-reason-modernised-text);
+}
+.count[data-class="exorcised"] .countValue {
+  color: var(--c-exorcised-text);
+}
+.count[data-class="port-bug"] .countValue {
+  color: var(--c-port-bug-text);
 }
 
 .explanation {
   margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .summary {
-  margin: 0 0 1rem;
+  margin: 0 0 1.25rem;
+}
+.summary [data-total-calls],
+.summary [data-first-exorcism] {
+  font-family: var(--mono-font-stack);
+  font-variant-numeric: tabular-nums;
+  color: var(--candle);
 }
 
 .findings {
   padding: 0;
+  margin: 0 0 1rem;
   list-style: none;
 }
 
 .finding {
-  border: 1px solid var(--border, currentColor);
-  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--border);
+  padding: 0.75rem;
   margin-bottom: 0.75rem;
   max-width: 100%;
+  min-width: 0;
+}
+.finding[data-finding="match"] {
+  border-top-color: var(--c-match);
+}
+.finding[data-finding="reason-modernised"] {
+  border-top-color: var(--c-reason-modernised);
+}
+.finding[data-finding="exorcised"] {
+  border-top-color: var(--c-exorcised);
+}
+.finding[data-finding="port-bug"] {
+  border-top-color: var(--c-port-bug);
+}
+.finding p {
+  margin: 0 0 0.5rem;
 }
 
 .unshrunk {
   display: inline-block;
-  border: 1px dashed var(--border, currentColor);
+  border: 1px dashed var(--muted);
+  color: var(--muted);
   padding: 0 0.5rem;
   margin-left: 0.5rem;
+  font-size: 0.875rem;
 }
 
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.tag {
+  display: inline-block;
+  border: 1px solid var(--c-port-bug);
+  color: var(--c-port-bug-text);
+  background: var(--tint-port-bug-surface);
+  padding: 0 0.4rem;
+  font-family: var(--mono-font-stack);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+/* The shrunk sequence as a transcript: one call per line, numbered by the ol. */
 .sequence {
-  padding-left: 1.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.5rem 0.5rem 2.25rem;
+  background: var(--ink);
+  border: 1px solid var(--border);
+  font-family: var(--mono-font-stack);
+  font-size: 0.85rem;
+  list-style: decimal;
 }
-
 .call {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.6rem;
+  padding-left: 0.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.call::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.call:last-child {
+  margin-bottom: 0;
 }
 
 .code {
   display: block;
   overflow-x: auto;
   max-width: 100%;
-  font-family: var(--mono-font-stack, monospace);
+  margin-top: 0.2rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono-font-stack);
   white-space: pre;
+  overflow-wrap: normal;
 }

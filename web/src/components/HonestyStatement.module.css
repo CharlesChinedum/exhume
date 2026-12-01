@@ -1,9 +1,42 @@
+/* A margin note with a rubber stamp. The sentences stay plain text. */
 .honesty {
-  border-left: 3px solid var(--accent, currentColor);
-  padding: 0.25rem 0.75rem;
-  margin: 1rem 0;
+  position: relative;
+  margin: 1.25rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-left: 3px solid var(--candle);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
 }
-
-.honesty p {
+.stamp {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  border: 2px solid var(--candle);
+  color: var(--candle);
+  font-family: var(--mono-font-stack);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transform: rotate(-3deg);
+}
+.text {
+  min-width: 0;
+}
+.text p {
   margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+@media (width >= 640px) {
+  .honesty {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 1.25rem;
+  }
+  .stamp {
+    flex: none;
+    margin-top: 0.25rem;
+  }
 }

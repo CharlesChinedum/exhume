@@ -1,0 +1,32 @@
+.intro {
+  margin: 0.5rem 0 0;
+  max-width: 44rem;
+  font-size: 1.1rem;
+}
+.steps {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-family: var(--heading-font-stack);
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  min-width: 44px;
+  margin: 1.25rem 0 0.5rem;
+  padding: 0.6rem 1.25rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--candle);
+  border: 1px solid var(--candle);
+  border-radius: 4px;
+  text-decoration: none;
+  box-shadow: 0 0 18px 2px rgba(240, 164, 93, 0.3);
+}
+.cta:focus-visible {
+  outline: 3px solid var(--bone);
+  outline-offset: 3px;
+}

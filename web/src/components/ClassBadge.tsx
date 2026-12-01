@@ -1,3 +1,5 @@
+import styles from "./ClassBadge.module.css";
+
 export type Classification = "match" | "reason-modernised" | "exorcised" | "port-bug";
 
 export const CLASS_LABEL: Record<Classification, string> = {
@@ -16,7 +18,7 @@ export const CLASS_SYMBOL: Record<Classification, string> = {
 
 export function ClassBadge({ classification }: { classification: Classification }) {
   return (
-    <span className={`class-badge class-${classification}`} data-class={classification}>
+    <span className={`class-badge class-${classification} ${styles.badge}`} data-class={classification}>
       <span aria-hidden="true">{CLASS_SYMBOL[classification]}</span> {CLASS_LABEL[classification]}
     </span>
   );

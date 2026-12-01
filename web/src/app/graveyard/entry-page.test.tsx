@@ -38,9 +38,9 @@ describe("entry page", () => {
   for (const id of ["bec", "bec-planted"]) {
     it(`${id}: steps appear in order Autopsy, Resurrection, Séance`, async () => {
       const markup = await render(id);
-      const a = markup.indexOf("1. Autopsy");
-      const r = markup.indexOf("2. Resurrection");
-      const s = markup.indexOf("3. Séance");
+      const a = markup.indexOf("I. Autopsy");
+      const r = markup.indexOf("II. Resurrection");
+      const s = markup.indexOf("III. Séance");
       expect(a).toBeGreaterThan(-1);
       expect(r).toBeGreaterThan(a);
       expect(s).toBeGreaterThan(r);
@@ -73,6 +73,18 @@ describe("entry page", () => {
     expect(resurrection).toMatch(/<span class="[^"]*"> <\/span>/);
   });
 
+  it("bec: step rail links to the three step sections, in a Steps landmark", async () => {
+    const markup = await render("bec");
+    expect(markup).toMatch(/<nav[^>]*aria-label="Steps"/);
+    const hrefs = [...markup.matchAll(/<a href="#([a-z]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual(["autopsy", "resurrection", "seance"]);
+    for (const id of hrefs) expect(markup).toContain(`<section id="${id}"`);
+    expect(markup).toMatch(/aria-hidden="true">→</);
+  });
+  it("bec: finding title is built from the autopsy data", async () => {
+    const markup = await render("bec");
+    expect(markup).toContain("Finding 1: unchecked multiplication in batchTransfer, line 257");
+  });
   it("bec: has no planted label or expected-port-bug sentence", async () => {
     const markup = await render("bec");
     expect(markup).not.toContain("planted-bug demonstration");

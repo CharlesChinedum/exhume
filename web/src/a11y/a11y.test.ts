@@ -45,6 +45,44 @@ function over(fg: RGB, alpha: number, bg: RGB): RGB {
   return fg.map((v, i) => v * alpha + bg[i]! * (1 - alpha)) as RGB;
 }
 
+/** Remove the bodies of every `@media (prefers-reduced-motion: no-preference)` block. */
+function stripMotionGuard(css: string): string {
+  const re = /@media\s*\(\s*prefers-reduced-motion\s*:\s*no-preference\s*\)\s*{/g;
+  let out = "";
+  let last = 0;
+  for (let m = re.exec(css); m; m = re.exec(css)) {
+    out += css.slice(last, m.index);
+    let depth = 1;
+    let i = re.lastIndex;
+    while (i < css.length && depth > 0) {
+      if (css[i] === "{") depth++;
+      else if (css[i] === "}") depth--;
+      i++;
+    }
+    last = i;
+    re.lastIndex = i;
+  }
+  return out + css.slice(last);
+}
+/** Motion declarations or @keyframes found outside the guard. */
+export function motionOutsideReducedMotionGuard(css: string): string[] {
+  const bare = stripMotionGuard(css.replace(/\/\*[\s\S]*?\*\//g, ""));
+  return bare.match(/@keyframes|(?<![-\w])(?:transition|animation|scroll-behavior)(?:-[a-z-]+)?\s*:/g) ?? [];
+}
+
+describe("motion guard", () => {
+  it("allows motion only inside prefers-reduced-motion: no-preference", () => {
+    expect(motionOutsideReducedMotionGuard("a{color:red}")).toEqual([]);
+    expect(
+      motionOutsideReducedMotionGuard("@media (prefers-reduced-motion: no-preference) { @keyframes k { from{opacity:0} } a { animation: k 1s; transition: all 1s } }"),
+    ).toEqual([]);
+    expect(motionOutsideReducedMotionGuard("a { transition: color 1s }")).not.toEqual([]);
+    expect(motionOutsideReducedMotionGuard("@keyframes k { from{opacity:0} }")).not.toEqual([]);
+    expect(motionOutsideReducedMotionGuard("@media (prefers-reduced-motion: reduce) { a { animation: k 1s } }")).not.toEqual([]);
+    expect(motionOutsideReducedMotionGuard("@media (prefers-reduced-motion: no-preference) { a { color: red } } b { animation: k 1s }")).not.toEqual([]);
+  });
+});
+
 describe("accessibility: markup", () => {
   it("each page has one h1 and a non-empty title; headings never skip a level", async () => {
     for (const { name, markup } of await pages()) {
@@ -56,7 +94,7 @@ describe("accessibility: markup", () => {
         prev = l;
       }
     }
-    expect(read("app/layout.tsx")).toContain('<html lang="en">');
+    expect(read("app/layout.tsx")).toMatch(/<html lang="en"[\s>]/);
     expect(read("app/layout.tsx")).toMatch(/title:\s*"[^"]+"/);
     for (const id of ["bec", "bec-planted"]) {
       const meta = await generateMetadata({ params: Promise.resolve({ id }) });
@@ -112,26 +150,61 @@ describe("accessibility: markup", () => {
 });
 
 describe("accessibility: styles", () => {
-  const bg = rgb(token("bg"));
-  const fg = rgb(token("fg"));
+  const ink = rgb(token("ink"));
+  const surface = rgb(token("surface"));
+  const bone = rgb(token("bone"));
+  const muted = rgb(token("muted"));
+  const candle = rgb(token("candle"));
+  const MIN = 4.5;
 
-  it("text, accent and badge text meet 4.5:1", () => {
-    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(rgb(token("accent")), bg)).toBeGreaterThanOrEqual(4.5);
-    // Badges set no colours of their own: fg on bg. Fail if a badge rule is added without a check.
-    const css = [globalsCss, ...readdirSync(join(SRC, "components")).filter((f) => f.endsWith(".css")).map((f) => read(`components/${f}`))].join("\n");
-    expect(css).not.toMatch(/\.class-badge|\.class-(match|exorcised|port-bug|reason)/);
-    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  it("base text and accent meet 4.5:1 on ink and surface", () => {
+    for (const bg of [ink, surface]) {
+      for (const fg of [bone, muted, candle]) expect(ratio(fg, bg)).toBeGreaterThanOrEqual(MIN);
+    }
+    // The aliases kept for existing CSS modules point at the new tokens.
+    expect(globalsCss).toMatch(/--bg:\s*var\(--ink\)/);
+    expect(globalsCss).toMatch(/--fg:\s*var\(--bone\)/);
+    expect(globalsCss).toMatch(/--accent:\s*var\(--candle\)/);
   });
 
-  it("text over the tinted row backgrounds and dimmed line numbers meets 4.5:1", () => {
-    const tints: [RGB, number][] = [
-      [[240, 180, 60], 0.2],
-      [[60, 200, 110], 0.18],
-      [[240, 80, 90], 0.18],
+  const CLASS_TOKENS = ["match", "reason-modernised", "exorcised", "port-bug"] as const;
+
+  it("class text colours meet 4.5:1 on ink, surface and their own tints", () => {
+    for (const c of CLASS_TOKENS) {
+      const text = rgb(token(`c-${c}-text`));
+      for (const bg of [ink, surface, rgb(token(`tint-${c}-ink`)), rgb(token(`tint-${c}-surface`))]) {
+        expect(ratio(text, bg), `${c} text`).toBeGreaterThanOrEqual(MIN);
+      }
+    }
+  });
+
+  it("class border/symbol colours are the specified hues and meet 3:1 (non-text) on ink and surface", () => {
+    const hues = { match: "#e9e4d8", "reason-modernised": "#8fb3d9", exorcised: "#7fd8b0", "port-bug": "#e0605a" };
+    for (const c of CLASS_TOKENS) {
+      expect(token(`c-${c}`).toLowerCase()).toBe(hues[c]);
+      for (const bg of [ink, surface]) expect(ratio(rgb(token(`c-${c}`)), bg)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("bone and muted text meet 4.5:1 on every tint, including the flagged line", () => {
+    const tints = [
+      ...CLASS_TOKENS.flatMap((c) => [`tint-${c}-ink`, `tint-${c}-surface`]),
+      "tint-flagged-ink",
     ];
-    for (const [c, a] of tints) expect(ratio(fg, over(c, a, bg))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(over(fg, 0.7, bg), bg)).toBeGreaterThanOrEqual(4.5);
+    for (const t of tints) {
+      for (const fg of [bone, muted]) expect(ratio(fg, rgb(token(t))), t).toBeGreaterThanOrEqual(MIN);
+    }
+    // Dimmed line numbers (bone at 70 % over ink).
+    expect(ratio(over(bone, 0.7, ink), ink)).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it("the flagged-line tint is readable in the accent colour", () => {
+    expect(ratio(candle, rgb(token("tint-flagged-ink")))).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it("no class-badge colour rule exists that this suite does not check", () => {
+    const css = [globalsCss, ...readdirSync(join(SRC, "components")).filter((f) => f.endsWith(".css")).map((f) => read(`components/${f}`))].join("\n");
+    expect(css).not.toMatch(/\.class-badge|\.class-(match|exorcised|port-bug|reason)/);
   });
 
   it("has :focus-visible and scrollable code containers", () => {
@@ -147,10 +220,12 @@ describe("accessibility: styles", () => {
     expect(read("components/SeancePanel.module.css")).toMatch(/\.button\s*{[^}]*min-height:\s*44px/);
   });
 
-  it("no fixed positioning, no fixed widths over 375px, no unguarded motion", () => {
+  it("no fixed positioning, no fixed widths over 375px, no motion outside prefers-reduced-motion: no-preference", () => {
     const files = [
       "app/globals.css",
-      ...["AutopsyView", "DiffView", "HonestyStatement", "ReportView", "SeancePanel"].map((n) => `components/${n}.module.css`),
+      "app/page.module.css",
+      "app/graveyard/[id]/page.module.css",
+      ...["AutopsyView", "ClassBadge", "DiffView", "GraveyardList", "HonestyStatement", "ReportView", "SeancePanel", "SiteHeader", "SiteFooter"].map((n) => `components/${n}.module.css`),
     ];
     for (const f of files) {
       const css = read(f);
@@ -158,7 +233,7 @@ describe("accessibility: styles", () => {
       for (const m of css.matchAll(/(?<![-\w])(?:min-)?width:\s*(\d+)px/g)) {
         expect(Number(m[1]), f).toBeLessThanOrEqual(375);
       }
-      expect(css, f).not.toMatch(/transition|animation|scroll-behavior/);
+      expect(motionOutsideReducedMotionGuard(css), f).toEqual([]);
     }
   });
 });

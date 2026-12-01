@@ -59,13 +59,12 @@ function FindingRow({ finding }: { finding: Finding }) {
         Site: <code>{siteText(finding)}</code>
       </p>
       {finding.classification === "port-bug" ? (
-        <p>
+        <p className={styles.fields}>
           Differing fields:{" "}
           {finding.differingFields.length === 0
             ? "none"
-            : finding.differingFields.map((d, i) => (
-                <span key={d}>
-                  {i > 0 ? ", " : ""}
+            : finding.differingFields.map((d) => (
+                <span key={d} className={styles.tag}>
                   <code>{d}</code>
                 </span>
               ))}

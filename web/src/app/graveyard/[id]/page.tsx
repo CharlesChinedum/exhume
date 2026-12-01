@@ -7,6 +7,7 @@ import { SeancePanel } from "../../../components/SeancePanel.tsx";
 import { workerBaseUrl } from "../../../config/worker-base-url.ts";
 import { loadStaticData } from "../../../data/static-data.ts";
 import { lineDiff } from "../../../diff/line-diff.ts";
+import styles from "./page.module.css";
 
 export const dynamicParams = false;
 
@@ -21,6 +22,12 @@ function isEntryId(id: string): id is EntryId {
 export function generateStaticParams(): { id: string }[] {
   return ENTRY_IDS.map((id) => ({ id }));
 }
+
+const STEPS = [
+  { id: "autopsy", numeral: "I", name: "Autopsy" },
+  { id: "resurrection", numeral: "II", name: "Resurrection" },
+  { id: "seance", numeral: "III", name: "Séance" },
+] as const;
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -46,28 +53,44 @@ export default async function EntryPage({ params }: PageProps) {
   const diff = planted ? lineDiff(data.golden, data.planted) : lineDiff(data.legacySource, data.golden);
 
   return (
-    <main>
+    <main className={styles.page}>
       <h1>{entry.name}</h1>
-      <p>
+      <p className={styles.meta}>
         <code>{entry.address}</code>, solc {entry.solcVersion}. Cause of death: {entry.causeOfDeath}.
       </p>
-      {planted ? <p>planted-bug demonstration</p> : null}
-
-      <section aria-labelledby="step-autopsy">
-        <h2 id="step-autopsy">1. Autopsy</h2>
+      {planted ? <p className={styles.label}>planted-bug demonstration</p> : null}
+      <nav className={styles.rail} aria-label="Steps">
+        <ol className={styles.steps}>
+          {STEPS.map((step, i) => (
+            <li key={step.id} className={styles.stepItem}>
+              <a href={`#${step.id}`}>
+                <span className={styles.numeral}>{step.numeral}</span> {step.name}
+              </a>
+              {i < STEPS.length - 1 ? (
+                <span className={styles.arrow} aria-hidden="true">
+                  →
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <section id="autopsy" className={styles.step} aria-labelledby="step-autopsy">
+        <h2 id="step-autopsy">I. Autopsy</h2>
         {planted ? (
-          <p>The autopsy and the legacy source shown are those of bec.</p>
+          <p className={styles.callout}>The autopsy and the legacy source shown are those of bec.</p>
         ) : null}
         <AutopsyView autopsy={data.autopsy} legacySource={data.legacySource} />
         <HonestyStatement />
       </section>
-
-      <section aria-labelledby="step-resurrection">
-        <h2 id="step-resurrection">2. Resurrection</h2>
+      <section id="resurrection" className={styles.step} aria-labelledby="step-resurrection">
+        <h2 id="step-resurrection">II. Resurrection</h2>
         {planted ? (
           <>
-            <p>planted-bug demonstration: the golden port with one allowance decrement removed.</p>
-            <p>The séance is expected to report a port bug.</p>
+            <p className={styles.callout}>
+              planted-bug demonstration: the golden port with one allowance decrement removed.
+            </p>
+            <p className={styles.callout}>The séance is expected to report a port bug.</p>
           </>
         ) : null}
         <DiffView
@@ -76,9 +99,8 @@ export default async function EntryPage({ params }: PageProps) {
         />
         <HonestyStatement />
       </section>
-
-      <section aria-labelledby="step-seance">
-        <h2 id="step-seance">3. Séance</h2>
+      <section id="seance" className={styles.step} aria-labelledby="step-seance">
+        <h2 id="step-seance">III. Séance</h2>
         <SeancePanel entryId={id} baseUrl={workerBaseUrl} staticReport={report} />
       </section>
     </main>

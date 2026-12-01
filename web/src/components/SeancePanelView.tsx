@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SeanceReport } from "../../../engine/src/seance/types.ts";
 import type { RunState, RunPhase, RunProgress, RateLimitScope } from "../run-tracker/reducer.ts";
 import { RUN_PHASES } from "../worker/types.ts";
@@ -73,6 +74,18 @@ export function isRunActive(state: RunState): boolean {
 
 /* ------------------------------------------------------------ run state -- */
 
+type NoteTone = "candle" | "error" | "muted";
+
+/** A bordered note card with a small label. Tone is visual only. */
+function NoteCard({ tone, label, children }: { tone: NoteTone; label: string; children: ReactNode }) {
+  return (
+    <div className={styles.noteCard} data-tone={tone}>
+      <p className={styles.noteLabel}>{label}</p>
+      {children}
+    </div>
+  );
+}
+
 function PhaseList({ phase }: { phase: RunPhase | null }) {
   const current = phase ? RUN_PHASES.indexOf(phase) : -1;
   return (
@@ -82,6 +95,7 @@ function PhaseList({ phase }: { phase: RunPhase | null }) {
         const position = i < current ? "earlier" : i === current ? "current" : "later";
         return (
           <li key={p} className={styles.phase} data-position={position} aria-current={position === "current" ? "step" : undefined}>
+            <span className={styles.node} aria-hidden="true" />
             {PHASE_LABELS[p]}
             <span className={styles.phaseNote}>
               {position === "current" ? " (current)" : position === "earlier" ? " (earlier phase)" : ""}
@@ -97,13 +111,16 @@ export function ProgressCounts({ progress }: { progress: RunProgress }) {
   const order: Classification[] = ["match", "reason-modernised", "exorcised", "port-bug"];
   return (
     <div className={styles.counts}>
-      <p>
+      <p className={styles.callsLine}>
         calls: <strong>{progress.calls}</strong>, fuzzCalls: <strong>{progress.fuzzCalls}</strong>
       </p>
       <ul className={styles.countList}>
         {order.map((c) => (
-          <li key={c}>
-            <ClassBadge classification={c} /> <strong>{progress.counts[c]}</strong>
+          <li key={c} className={styles.countItem} data-class={c}>
+            <span className={styles.countNumber}>
+              <strong>{progress.counts[c]}</strong>
+            </span>
+            <ClassBadge classification={c} />
           </li>
         ))}
       </ul>
@@ -122,31 +139,39 @@ export function RunStateView({ state, onWatch }: RunStateViewProps) {
     case "idle":
       return null;
     case "starting":
-      return <p>Starting a séance…</p>;
+      return (
+        <NoteCard tone="candle" label="Starting">
+          <p>Starting a séance…</p>
+        </NoteCard>
+      );
     case "notReady":
       return (
-        <p>
-          {WORKER_STARTING_TEXT}. {secondsText(state.retryAfterSeconds)}
-        </p>
+        <NoteCard tone="candle" label="Worker starting">
+          <p>
+            {WORKER_STARTING_TEXT}. {secondsText(state.retryAfterSeconds)}
+          </p>
+        </NoteCard>
       );
     case "busy":
       return (
-        <div>
+        <NoteCard tone="candle" label="Busy">
           <p>
             {BUSY_TEXT} {secondsText(state.retryAfterSeconds)}
           </p>
           {state.activeRunId !== null && onWatch ? (
-            <button type="button" className={styles.button} onClick={onWatch}>
+            <button type="button" className={styles.secondary} onClick={onWatch}>
               {WATCH_LABEL}
             </button>
           ) : null}
-        </div>
+        </NoteCard>
       );
     case "rateLimited":
       return (
-        <p>
-          {RATE_LIMIT_TEXT[state.scope] ?? RATE_LIMIT_TEXT.other} {secondsText(state.retryAfterSeconds)}
-        </p>
+        <NoteCard tone="candle" label="Rate limited">
+          <p>
+            {RATE_LIMIT_TEXT[state.scope] ?? RATE_LIMIT_TEXT.other} {secondsText(state.retryAfterSeconds)}
+          </p>
+        </NoteCard>
       );
     case "running":
     case "reconnecting":
@@ -156,7 +181,7 @@ export function RunStateView({ state, onWatch }: RunStateViewProps) {
           <p>{DURATION_COPY}</p>
           {state.kind === "reconnecting" ? <p>Connection lost, reconnecting…</p> : null}
           {state.kind === "polling" ? <p>Checking the run status every few seconds…</p> : null}
-          <p>
+          <p className={styles.currentLine}>
             Current phase: <strong>{state.phase ? PHASE_LABELS[state.phase] : "waiting for the first update"}</strong>
           </p>
           <PhaseList phase={state.phase} />
@@ -165,16 +190,22 @@ export function RunStateView({ state, onWatch }: RunStateViewProps) {
       );
     case "terminal":
       return state.status === "succeeded" ? (
-        <p>Séance finished.</p>
+        <NoteCard tone="muted" label="Result">
+          <p>Séance finished.</p>
+        </NoteCard>
       ) : (
-        <div>
+        <NoteCard tone="error" label={state.status === "timed-out" ? "Timed out" : "Failed"}>
           {runErrorMessages(state.errorCode).map((m) => (
             <p key={m}>{m}</p>
           ))}
-        </div>
+        </NoteCard>
       );
     case "unavailable":
-      return <p>{UNAVAILABLE_TEXT}</p>;
+      return (
+        <NoteCard tone="muted" label="Unavailable">
+          <p>{UNAVAILABLE_TEXT}</p>
+        </NoteCard>
+      );
     default: {
       const never: never = state;
       return never;
@@ -222,8 +253,8 @@ export function SeancePanelView(props: SeancePanelViewProps) {
   const announcement = announcementFor(state);
   const showCachedMeta = cached && report === cached.report;
   return (
-    <section className={styles.panel} aria-labelledby="seance-heading">
-      <h3 id="seance-heading">Séance</h3>
+    <section className={styles.panel} aria-labelledby="seance-heading" data-active={isRunActive(state) ? "true" : "false"}>
+      <h3 id="seance-heading">Hold a séance</h3>
 
       {/* Phase changes and terminal statuses only. Progress counts are outside this region. */}
       <div role="status" aria-live="polite" aria-atomic="true" className={styles.live}>
@@ -231,22 +262,31 @@ export function SeancePanelView(props: SeancePanelViewProps) {
       </div>
 
       {showHold ? (
-        <button type="button" className={styles.button} disabled={isRunActive(state)} onClick={onHold}>
-          Hold séance
-        </button>
+        <div className={styles.holdRow}>
+          <button type="button" className={styles.button} disabled={isRunActive(state)} onClick={onHold}>
+            Hold séance
+          </button>
+          <span className={styles.candle} aria-hidden="true" />
+        </div>
       ) : (
-        <p>{STATIC_ONLY_TEXT}</p>
+        <NoteCard tone="muted" label="Static report">
+          <p>{STATIC_ONLY_TEXT}</p>
+        </NoteCard>
       )}
 
       <div className={styles.runState}>
         <RunStateView state={state} onWatch={onWatch} />
       </div>
 
-      {cacheStatus === "unavailable" ? <p className={styles.note}>{CACHE_UNAVAILABLE_NOTE}</p> : null}
+      {cacheStatus === "unavailable" ? (
+        <NoteCard tone="muted" label="Cache">
+          <p>{CACHE_UNAVAILABLE_NOTE}</p>
+        </NoteCard>
+      ) : null}
 
       <h3>{label}</h3>
       {showCachedMeta ? (
-        <p className={styles.note}>
+        <p className={styles.sourceLine}>
           Generated at {cached.generatedAt}, source: {cached.source}.
         </p>
       ) : null}

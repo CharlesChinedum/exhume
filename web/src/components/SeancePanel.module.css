@@ -1,5 +1,6 @@
 .panel {
   max-width: 100%;
+  min-width: 0;
 }
 .live {
   /* Visually hidden, still announced. */
@@ -13,47 +14,291 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* ---- Hold séance button ---------------------------------------------- */
+.holdRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0.5rem 0 1rem;
+}
 .button {
   font: inherit;
-  color: var(--fg);
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--candle);
+  border: 1px solid var(--candle);
+  border-radius: 4px;
+  padding: 0.6rem 1.25rem;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  box-shadow: 0 0 18px 2px rgba(240, 164, 93, 0.3);
+}
+.button:focus-visible {
+  outline: 3px solid var(--bone);
+  outline-offset: 3px;
+}
+.button:disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+  background: var(--border);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.holdRow .button {
+  font-size: 1.1rem;
+}
+@media (min-width: 40em) {
+  .holdRow .button {
+    min-height: 56px;
+    padding: 0.75rem 2rem;
+    font-size: 1.2rem;
+  }
+}
+
+/* Decorative candle next to the button: dim when idle, lit and flickering while a run is active. */
+.candle {
+  width: 14px;
+  height: 22px;
+  border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+  background: var(--candle);
+  opacity: 0.35;
+}
+.panel[data-active="true"] .candle {
+  opacity: 1;
+  box-shadow: 0 0 14px 4px rgba(240, 164, 93, 0.55);
+}
+
+/* Secondary (outlined) button, used for "Watch that run". */
+.secondary {
+  font: inherit;
+  font-weight: 600;
+  color: var(--candle);
   background: transparent;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--candle);
+  border-radius: 4px;
   padding: 0.5rem 1rem;
   min-height: 44px;
   min-width: 44px;
   cursor: pointer;
 }
-.button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.secondary:focus-visible {
+  outline: 3px solid var(--bone);
+  outline-offset: 3px;
 }
+
 .runState {
   margin: 1rem 0;
 }
-.note {
+
+/* ---- Note cards ------------------------------------------------------ */
+.noteCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--muted);
+  padding: 0.6rem 0.9rem;
   margin: 0.5rem 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
+.noteCard[data-tone="candle"] {
+  border-color: var(--candle);
+}
+.noteCard[data-tone="error"] {
+  border-color: var(--c-port-bug);
+}
+.noteCard[data-tone="muted"] {
+  border-color: var(--border);
+  border-left-color: var(--muted);
+}
+.noteCard p {
+  margin: 0 0 0.35rem;
+}
+.noteCard p:last-child {
+  margin-bottom: 0;
+}
+.noteCard .noteLabel {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.noteCard[data-tone="candle"] .noteLabel {
+  color: var(--candle);
+}
+.noteCard[data-tone="error"] .noteLabel {
+  color: var(--c-port-bug-text);
+}
+
+.currentLine {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* ---- Phase track ----------------------------------------------------- */
 .phases {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0;
+  margin: 0.5rem 0 1rem;
   padding: 0;
   list-style: none;
 }
 .phase {
-  border: 1px solid var(--border);
-  padding: 0.25rem 0.5rem;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 0.8rem;
+  padding: 0 0.15rem;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.phase::before {
+  /* Line from the previous node to this one. */
+  content: "";
+  position: absolute;
+  top: 0.7rem;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+}
+.phase:first-child::before {
+  display: none;
+}
+.phase[data-position="earlier"]::before,
+.phase[data-position="current"]::before {
+  background: var(--muted);
+}
+.node {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-bottom: 0.35rem;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: var(--ink);
+}
+.phase[data-position="earlier"] .node {
+  background: var(--muted);
 }
 .phase[data-position="current"] {
-  border-color: var(--accent);
+  color: var(--bone);
+}
+.phase[data-position="current"] .node {
+  background: var(--candle);
+  border-color: var(--candle);
+  box-shadow: 0 0 10px 2px rgba(240, 164, 93, 0.5);
 }
 .phaseNote {
-  font-size: 0.875em;
+  display: block;
+  font-size: 0.75rem;
+}
+
+/* ---- Live counts ----------------------------------------------------- */
+.counts {
+  margin-top: 0.5rem;
+}
+.callsLine {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-family: var(--mono-font-stack);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 .countList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+@media (min-width: 40em) {
+  .countList {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.countItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0.6rem 0.75rem;
+  min-width: 0;
+}
+.countNumber {
+  font-family: var(--mono-font-stack);
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  line-height: 1.1;
+  font-weight: 600;
+}
+.countItem[data-class="match"] .countNumber {
+  color: var(--c-match-text);
+}
+.countItem[data-class="reason-modernised"] .countNumber {
+  color: var(--c-reason-modernised-text);
+}
+.countItem[data-class="exorcised"] .countNumber {
+  color: var(--c-exorcised-text);
+}
+.countItem[data-class="port-bug"] .countNumber {
+  color: var(--c-port-bug-text);
+}
+
+/* ---- Report source line ---------------------------------------------- */
+.sourceLine {
+  margin: 0.25rem 0 1rem;
+  color: var(--muted);
+  font-family: var(--mono-font-stack);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Motion: only when the user has not asked for reduced motion ------ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes candleFlicker {
+    0%,
+    100% {
+      opacity: 1;
+      box-shadow: 0 0 14px 4px rgba(240, 164, 93, 0.55);
+    }
+    22% {
+      opacity: 0.85;
+      box-shadow: 0 0 9px 2px rgba(240, 164, 93, 0.35);
+    }
+    48% {
+      opacity: 1;
+      box-shadow: 0 0 18px 6px rgba(240, 164, 93, 0.65);
+    }
+    73% {
+      opacity: 0.9;
+      box-shadow: 0 0 11px 3px rgba(240, 164, 93, 0.42);
+    }
+  }
+  @keyframes nodePulse {
+    0%,
+    100% {
+      box-shadow: 0 0 6px 1px rgba(240, 164, 93, 0.35);
+    }
+    50% {
+      box-shadow: 0 0 14px 5px rgba(240, 164, 93, 0.7);
+    }
+  }
+  .panel[data-active="true"] .candle {
+    animation: candleFlicker 3s ease-in-out infinite;
+  }
+  .panel[data-active="true"] .phase[data-position="current"] .node {
+    animation: nodePulse 1.6s ease-in-out infinite;
+  }
 }

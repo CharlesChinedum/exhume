@@ -1,0 +1,31 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.badge[data-class="match"] {
+  background: var(--tint-match-surface);
+  border-color: var(--c-match);
+  color: var(--c-match-text);
+}
+.badge[data-class="reason-modernised"] {
+  background: var(--tint-reason-modernised-surface);
+  border-color: var(--c-reason-modernised);
+  color: var(--c-reason-modernised-text);
+}
+.badge[data-class="exorcised"] {
+  background: var(--tint-exorcised-surface);
+  border-color: var(--c-exorcised);
+  color: var(--c-exorcised-text);
+}
+.badge[data-class="port-bug"] {
+  background: var(--tint-port-bug-surface);
+  border-color: var(--c-port-bug);
+  color: var(--c-port-bug-text);
+}

@@ -20,7 +20,7 @@ describe("GraveyardList", () => {
 
   it("renders the real counts for both entries", () => {
     for (const n of ["8081", "56", "184", "0", "7792", "52", "191", "35"]) {
-      expect(markup).toContain(`: ${n}</li>`);
+      expect(markup).toContain(`>${n}</span></li>`);
     }
     expect(markup).toContain("port bug");
   });

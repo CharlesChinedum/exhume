@@ -19,9 +19,9 @@ describe("LiveGraveyardView", () => {
     const out = view([serverPlanted, serverBec]);
     expect(out.indexOf("/graveyard/bec-planted")).toBeGreaterThan(-1);
     expect(out.indexOf("/graveyard/bec-planted")).toBeLessThan(out.indexOf('/graveyard/bec"'));
-    expect(out).toContain(": 1001</li>");
-    expect(out).not.toContain(": 7792</li>");
-    expect(out).not.toContain(": 8081</li>");
+    expect(out).toContain(">1001</span></li>");
+    expect(out).not.toContain(">7792</span></li>");
+    expect(out).not.toContain(">8081</span></li>");
     expect(out).toContain("no cached report");
     expect(out).toContain(esc(LIVE_NOTE));
     expect(out).not.toContain(esc(UNAVAILABLE_NOTE));
@@ -37,7 +37,7 @@ describe("LiveGraveyardView", () => {
     const out = view(null);
     expect(out).toContain('href="/graveyard/bec"');
     expect(out).toContain('href="/graveyard/bec-planted"');
-    expect(out).toContain(": 8081</li>");
+    expect(out).toContain(">8081</span></li>");
     expect(out).toContain(esc(UNAVAILABLE_NOTE));
     expect(out).not.toContain(esc(LIVE_NOTE));
   });
