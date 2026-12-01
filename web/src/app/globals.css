@@ -40,6 +40,11 @@ samp {
   font-size: 0.9em;
 }
 
+/* Long inline addresses and identifiers wrap instead of widening the page. */
+code {
+  overflow-wrap: anywhere;
+}
+
 pre {
   margin: 0;
   padding: 0.75rem;

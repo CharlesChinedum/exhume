@@ -1,0 +1,59 @@
+.panel {
+  max-width: 100%;
+}
+.live {
+  /* Visually hidden, still announced. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.button {
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--accent);
+  padding: 0.5rem 1rem;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.runState {
+  margin: 1rem 0;
+}
+.note {
+  margin: 0.5rem 0;
+}
+.phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+.phase {
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.5rem;
+}
+.phase[data-position="current"] {
+  border-color: var(--accent);
+}
+.phaseNote {
+  font-size: 0.875em;
+}
+.countList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0;
+  list-style: none;
+}

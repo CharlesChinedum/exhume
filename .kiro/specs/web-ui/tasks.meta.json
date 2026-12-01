@@ -3,6 +3,14 @@
     "4.2 Write the diff reconstruction property test": {
       "status": "passed",
       "lastRunTimestamp": 1796082505570
+    },
+    "7.3 Write the property test for `ReportView`": {
+      "status": "passed",
+      "lastRunTimestamp": 1796110916321
+    },
+    "9.3 Write the reducer property tests": {
+      "status": "passed",
+      "lastRunTimestamp": 1796110955706
     }
   },
   "executionHistory": {
@@ -340,6 +348,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925249
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110496267
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110695257
       }
     ],
     "7.2 Write `ReportView` tests against both real reports": [
@@ -347,6 +365,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925314
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110696010
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110849500
       }
     ],
     "7.3 Write the property test for `ReportView`": [
@@ -354,6 +382,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925357
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110850194
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111086909
       }
     ],
     "8.1 Implement `web/src/worker/errors.ts` (Fixed_Message_Table)": [
@@ -361,6 +399,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925403
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110496497
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110695463
       }
     ],
     "8.2 Implement `web/src/worker/client.ts`": [
@@ -368,6 +416,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925450
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110695918
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110849292
       }
     ],
     "8.3 Write client and message table tests": [
@@ -375,6 +433,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925494
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110850853
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111087137
       }
     ],
     "9.1 Implement `web/src/run-tracker/reducer.ts`": [
@@ -382,6 +450,26 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925529
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110496604
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110695652
+      },
+      {
+        "executionId": "990f6dba-01ff-488d-aaab-490233c62aca",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796112236691
+      },
+      {
+        "executionId": "990f6dba-01ff-488d-aaab-490233c62aca",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796112514028
       }
     ],
     "9.2 Write the reducer example tests": [
@@ -389,6 +477,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925578
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110696290
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110849753
       }
     ],
     "9.3 Write the reducer property tests": [
@@ -396,6 +494,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925618
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796110851685
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111087262
       }
     ],
     "10.1 Implement `web/src/run-tracker/use-run-tracker.ts`": [
@@ -403,6 +511,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925664
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111087697
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111209761
       }
     ],
     "10.2 Write hook tests with fakes": [
@@ -410,6 +528,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925696
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111210022
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111387042
       }
     ],
     "10.3 Implement `SeancePanel` (client component)": [
@@ -417,6 +545,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925742
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111210129
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111387255
       }
     ],
     "10.4 Wire the panel and the live entries list into the pages": [
@@ -424,6 +562,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925790
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111387504
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111449313
       }
     ],
     "10.5 Write panel and live-list tests": [
@@ -431,6 +579,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925839
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111450330
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111619707
       }
     ],
     "11.1 Run the checks and fix only what fails (no redesign)": [
@@ -438,6 +596,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925872
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111619912
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111943860
       }
     ],
     "12. Checkpoint - Web app complete before release": [
@@ -445,6 +613,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925908
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111944174
+      },
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796112077486
       }
     ],
     "13.1 Prepare the release steps": [
@@ -522,6 +700,41 @@
         "executionId": "9e7b43f1-de6a-4b62-ae80-d8f4deb35e0a",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796110342237
+      }
+    ],
+    "7. Report view component": [
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111086977
+      }
+    ],
+    "8. Worker client and fixed message table": [
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111087170
+      }
+    ],
+    "9. Run-state reducer": [
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111087303
+      }
+    ],
+    "10. Run hook, séance panel, and live wiring": [
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111619810
+      }
+    ],
+    "11. Accessibility and 375 px pass": [
+      {
+        "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796111943995
       }
     ]
   }

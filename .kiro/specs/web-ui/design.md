@@ -29,7 +29,7 @@ flowchart TD
     HTML --> Browser
 ```
 
-- **Static generation for everything except the séance panel.** `web/next.config.ts` and the two route modules (`app/page.tsx`, `app/graveyard/[id]/page.tsx`) are server components with no `"use client"` directive; `app/graveyard/[id]/page.tsx` exports `generateStaticParams` returning `[{ id: "bec" }, { id: "bec-planted" }]`. The only client component is `SeancePanel` (Requirement 6, 7, 8), rendered inside the Séance step of the otherwise-static `Entry_Page`. No state library is used: `SeancePanel` owns one `useReducer(runTrackerReducer, initialRunState)` and the small amount of surrounding UI state (whether the watch-busy-run action was taken) fits in a couple of `useState` calls, which is simpler than adding a dependency for a single component tree.
+- **Static generation for everything except the séance panel.** `web/next.config.ts` and the two route modules (`app/page.tsx`, `app/graveyard/[id]/page.tsx`) are server components with no `"use client"` directive; `app/graveyard/[id]/page.tsx` exports `generateStaticParams` returning `[{ id: "bec" }, { id: "bec-planted" }]`. The only client component is `SeancePanel` (Requirement 6, 7, 8), rendered inside the Séance step of the otherwise-static `Entry_Page`. No state library is used: `SeancePanel` calls `useRunTracker` (a thin hook over `createRunTrackerController`, which owns the reducer state), and the small amount of surrounding UI state (the Cached_Report, its load status, and the restart counter) fits in a few `useState` calls, which is simpler than adding a dependency for a single component tree. `SeancePanelView` is the pure presentational half and takes the `RunState` as a prop.
 - **No CSS framework.** Global styles and CSS Modules (`web/src/app/globals.css`, `*.module.css`), which Next.js supports with zero extra dependencies, are enough for the theme tokens, focus styles, and 375 px layout rules of Requirement 11. Pulling in Tailwind or similar would add a build dependency for a four-page, dark-theme-only site.
 - **Type-only engine boundary.** Every Web_App module except the one Data Loader submodule that calls `plantAllowanceBug` imports engine values with `import type` only (`verbatimModuleSyntax` is already on in `engine/tsconfig.json`, so a value import that should have been type-only is a compile error in `engine`, but `web/`'s own `tsconfig.json` must set the same flag to get the same enforcement on its side of the import). `@exhume/engine`'s `package.json` has no `exports` field, so imports use the same relative path pattern the worker already uses (`"../../engine/src/seance/index.js"`), not a package subpath.
 
@@ -60,7 +60,7 @@ web/
     worker/
       client.ts               # typed fetch wrappers for the 5 allowed requests + response parsing
       client.test.ts
-      errors.ts                # Fixed_Message_Table, built from the same codes as worker/src/errors.ts
+      errors.ts                # Fixed_Message_Table, a literal copy of the run-error entries of worker/src/errors.ts
       errors.test.ts
     run-tracker/
       reducer.ts               # pure Run_Tracker state machine
@@ -151,6 +151,7 @@ Two modules split by import safety:
 ```ts
 // src/data/static-data.ts (shape)
 export interface StaticData {
+  entries: EntrySummary[];    // built from worker/src/catalogue.ts plus the two reports (see "Entry data source")
   legacySource: string;      // BecToken.sol, as-is (CRLF)
   golden: string;             // port.golden.sol, as-is (LF)
   planted: string;             // output of plantAllowanceBug(golden)
@@ -160,6 +161,8 @@ export interface StaticData {
 }
 export function loadStaticData(cwd?: string): StaticData; // cwd defaults to process.cwd(); throws Error naming the file and the cwd
 ```
+
+**Entry data source.** The Graveyard_Page entries and the Entry_Page facts come from `worker/src/catalogue.ts` (`catalogue()`, a server-side value import in `static-data.ts`, which never ships to the browser), combined with the two build-time reports. `graveyard/bec/metadata.json` lacks `address` and `causeOfDeath`, so it cannot be the source. `scanner.ts` checks the client bundle for the catalogue literal `ethereum-mainnet`.
 
 Failure behaviour (Requirement 9.3–9.6): every read is wrapped so a missing file, invalid UTF-8, invalid JSON, or schema failure throws `new Error("<absolute path> (cwd: <cwd>): <reason>")`, which `next build` surfaces as a build failure (Next.js fails the build whenever a page module or `generateStaticParams` throws). The line-existence check (9.6) reads `legacySource.split(/\r\n|\n/)` and confirms `lines[site.location.line - 1]` exists for every Autopsy_File site.
 
@@ -203,12 +206,12 @@ Typed wrappers for exactly the five requests the worker documents for these use 
 export interface EntriesResponse { entries: EntrySummary[] }
 export async function getEntries(baseUrl: string): Promise<WorkerResult<EntriesResponse>>;
 export async function getEntryReport(baseUrl: string, entryId: string): Promise<WorkerResult<EntryReportResponse>>;
-export async function startSeance(baseUrl: string, entryId: string): Promise<WorkerResult<StartResponse | BusyResponse>>;
+export async function startSeance(baseUrl: string, entryId: string): Promise<WorkerResult<StartResponse>>; // BUSY arrives as an error with code "BUSY"
 export async function getRun(baseUrl: string, runId: string): Promise<WorkerResult<RunStatusResponse>>;
 export function openSeanceEvents(baseUrl: string, runId: string): EventSource; // thin wrapper, no parsing here
 ```
 
-`WorkerResult<T> = { ok: true; value: T } | { ok: false; error: WorkerClientError }`, where `WorkerClientError` is one of `{ kind: "http"; status: number; code: ErrorCode | "UNKNOWN"; retryAfterSeconds?: number; busy?: BusyPayload; cachedReport?: CachedReportPayload }` or `{ kind: "network" }` or `{ kind: "parse" }`. Every response body is run through a small runtime validator (hand-written type guards, not a schema library — the shapes are small and fixed) before any field is trusted; a response that doesn't match the documented shape becomes `{ kind: "parse" }`, which `SeancePanel` always treats as Live_Unavailable (Requirement 7.9: raw error text and raw bodies are never shown — `client.ts` is the only place that sees them, and only `error.code` and `error.details.scope`/`retryAfterSeconds` cross into `WorkerClientError`). The `Retry-After` header is parsed with `Number.parseInt` and clamped to `>= 0`; a missing/invalid header falls back to the worker's documented default (5 s for `NOT_READY`; every other response uses its own `Retry-After`).
+`WorkerResult<T> = { ok: true; value: T } | { ok: false; error: WorkerClientError }`, where `WorkerClientError` is one of `{ kind: "http"; status: number; code: ErrorCode | "UNKNOWN"; retryAfterSeconds?: number; scope?: RateLimitScope; busy?: BusyPayload; cachedReport?: CachedReportPayload | null }` or `{ kind: "network" }` or `{ kind: "parse" }`. `scope` is set for `RATE_LIMITED`; `details.scope` values other than `ip-requests`, `ip-starts`, and `global-daily` (including `sse`) map to `"other"`. `busy` and `cachedReport` are set for `BUSY`, and a `BUSY` body with a malformed `busy` or `cachedReport` becomes `{ kind: "parse" }`. Every response body is run through a small runtime validator (hand-written type guards, not a schema library — the shapes are small and fixed) before any field is trusted; a response that doesn't match the documented shape becomes `{ kind: "parse" }`, which `SeancePanel` always treats as Live_Unavailable (Requirement 7.9: raw error text and raw bodies are never shown — `client.ts` is the only place that sees them, and only `error.code`, `scope`, `retryAfterSeconds`, `busy`, and `cachedReport` cross into `WorkerClientError`). The report guard checks only the fields the UI reads (`schemaVersion`, `contract`, `totalCalls`, `counts`, `firstExorcismFuzzOrdinal`, `exorcisms`, `portBugs`); the worker validates the full report against the schema. The `Retry-After` header is parsed with `Number.parseInt` and clamped to `>= 0`; a missing/invalid header falls back to the worker's documented default (5 s for `NOT_READY`; every other response uses its own `Retry-After`).
 
 ### Run_Tracker reducer (`src/run-tracker/reducer.ts`)
 
@@ -220,54 +223,71 @@ A pure function `runTrackerReducer(state: RunState, event: RunEvent): RunState`.
 |---|---|
 | `idle` | — |
 | `starting` | — (POST in flight) |
-| `busy` | `activeRunId`, `retryAfterSeconds`, `cachedReport: SeanceReport \| null` |
+| `busy` | `activeRunId: string \| null`, `retryAfterSeconds`, `cachedReport: SeanceReport \| null` |
 | `rateLimited` | `scope: "ip-requests" \| "ip-starts" \| "global-daily" \| "other"`, `retryAfterSeconds` |
 | `notReady` | `retryAfterSeconds`, `retriedOnce: boolean` |
 | `running` | `runId`, `phase: RunPhase \| null`, `progress: Progress \| null`, `streamState: "open"` |
-| `reconnecting` | `runId`, `phase`, `progress`, `failedAttempts: 1 \| 2 \| 3`, `delayMs: 2000 \| 4000 \| 8000` |
-| `polling` | `runId`, `phase`, `progress` |
+| `reconnecting` | `runId`, `phase`, `progress`, `failedAttempts: 1 \| 2 \| 3`, `failedReads: 0 \| 1 \| 2`, `delayMs: 2000 \| 4000 \| 8000` |
+| `polling` | `runId`, `phase`, `progress`, `failedReads: 0 \| 1 \| 2` |
 | `terminal` | `runId`, `status: "succeeded" \| "failed" \| "timed-out"`, `report: SeanceReport \| null`, `errorCode: string \| null` |
-| `unavailable` | `lastReport: SeanceReport \| null` |
+| `unavailable` | `lastReport: SeanceReport \| null` (always `null` from the reducer; the panel supplies the report to show: Cached_Report, else Static_Data Report) |
 
-**Events:** `START_REQUESTED`, `START_OK { runId }`, `START_BUSY { busy, cachedReport }`, `START_RATE_LIMITED { scope, retryAfterSeconds }`, `START_NOT_READY { retryAfterSeconds }`, `START_FAILED` (network/parse), `STREAM_PHASE { phase }`, `STREAM_PROGRESS { progress }`, `STREAM_DONE { status, report, errorCode }`, `STREAM_ERROR`, `RECONNECT_TIMER_FIRED`, `RECONNECT_OPENED`, `POLL_RESULT { status, phase, progress, terminalData }`, `POLL_RUN_NOT_FOUND`, `POLL_NETWORK_ERROR`, `NOT_READY_RETRY_TIMER_FIRED`, `NOT_READY_RETRY_RESULT { ok, ... }`, `WATCH_BUSY_RUN`.
+**Events:** `START_REQUESTED`, `START_OK { runId }`, `START_BUSY { activeRunId, retryAfterSeconds, cachedReport }` (flat, no nested `busy`), `START_RATE_LIMITED { scope, retryAfterSeconds }`, `START_NOT_READY { retryAfterSeconds }`, `START_FAILED` (network/parse/any other error), `STREAM_PHASE { phase }`, `STREAM_PROGRESS { progress }`, `STREAM_HEARTBEAT`, `STREAM_DONE { status, report, errorCode }`, `STREAM_ERROR`, `RECONNECT_TIMER_FIRED`, `RECONNECT_OPENED`, `POLL_RESULT { run }` where `run` is `{ status: "running", phase, progress }` or `{ status: <terminal>, report, errorCode }`, `POLL_RUN_NOT_FOUND`, `POLL_NETWORK_ERROR`, `NOT_READY_RETRY_TIMER_FIRED`, `NOT_READY_RETRY_RESULT { result }` where `result` is a start outcome event, `WATCH_BUSY_RUN`.
 
-**Transition table (selected; full table mirrors Requirement 6, 7, 8):**
+**Reducer rules that the table does not show:**
+
+- `failedAttempts` counts stream errors in a row since the last `RECONNECT_OPENED`. The first drop is 1. The reconnects after 2 s, 4 s, and 8 s that fail again are errors 2, 3, and 4. Error 4 moves the state to `polling`.
+- `failedReads` counts failed `GET /seances/:id` reads (`POLL_NETWORK_ERROR`) in a row, in `reconnecting` and `polling`. It is separate from `failedAttempts`, which keeps its meaning (stream errors in a row). It starts at 0 on the first `STREAM_ERROR`, is carried unchanged across later `STREAM_ERROR` events (including the move to `polling`), and is reset to 0 by any `POLL_RESULT` that keeps the state live and by `RECONNECT_OPENED` (the state becomes `running`, which carries no count). The 3rd failed read in a row gives `unavailable`.
+- A phase is never rejected for being out of order or missing. The reducer accepts any `RunPhase` as the first and as the next phase. A `progress` event also sets `phase` when none is known yet.
+- `STREAM_PHASE`, `STREAM_PROGRESS`, `STREAM_HEARTBEAT`, and `STREAM_DONE` are accepted in `running`, `reconnecting`, and `polling`. `STREAM_HEARTBEAT` changes nothing and returns the same state object. An event that changes nothing returns the same state object.
+- `unavailable.lastReport` is always `null`. The panel picks the report to show.
+
+**Transition table (full; mirrors Requirement 6, 7, 8):**
 
 | From | Event | To | Notes |
 |---|---|---|---|
-| `idle` | `START_REQUESTED` | `starting` | Req 6.5 |
+| `idle`, `busy`, `rateLimited` | `START_REQUESTED` | `starting` | Req 6.5; the visitor may retry from `busy` and `rateLimited` |
 | `starting` | `START_OK` | `running` (phase `null`, progress `null`, streamState `open`) | Req 6.6 |
 | `starting` | `START_BUSY` | `busy` | Req 7.1 |
-| `busy` | `WATCH_BUSY_RUN` | `running` | only when `busy.runId` is present, Req 7.2–7.3 |
+| `busy` | `WATCH_BUSY_RUN` | `running` | only when `activeRunId` is not `null`, Req 7.2–7.3 |
 | `starting` | `START_RATE_LIMITED` | `rateLimited` | Req 7.4, 7.14 |
 | `starting` | `START_NOT_READY` | `notReady` (`retriedOnce: false`) | Req 7.12 |
-| `notReady` | `NOT_READY_RETRY_TIMER_FIRED` | `notReady` (unchanged; the hook re-sends the request) | — |
-| `notReady` | `NOT_READY_RETRY_RESULT{ok:true,...}` | `running`/`busy`/... per payload | `retriedOnce` forced `true` first |
-| `notReady` | `NOT_READY_RETRY_RESULT{ok:false}` | `unavailable` | only when `retriedOnce` was already `true`; Req 7.12 |
-| `running` | `STREAM_PHASE` / `STREAM_PROGRESS` | `running` | updates `phase`/`progress`; Req 6.8–6.9 |
-| `running` | `STREAM_DONE` | `terminal` | Req 6.10–6.11 |
-| `running` | `STREAM_ERROR` | `reconnecting` (`failedAttempts: 1`, `delayMs: 2000`) if no prior attempt pending; closes stream immediately (Req 7.6) and schedules `GET /seances/:id` |
-| `reconnecting` | `POLL_RESULT{status terminal}` | `terminal` | Req 7.7 |
-| `reconnecting` | `POLL_RESULT{status running}` (attempts < 3) | `reconnecting` (same `failedAttempts`, timer armed for `delayMs`) | Req 7.10 |
-| `reconnecting` | `RECONNECT_TIMER_FIRED` | `reconnecting` (hook opens new `EventSource`) | — |
-| `reconnecting` | `RECONNECT_OPENED` | `running` (`failedAttempts` reset) | Req 7.13 |
-| `reconnecting` | `STREAM_ERROR` (new stream also failed) | `reconnecting` (`failedAttempts + 1`, `delayMs` doubled, capped at 8000) or → `polling` once `failedAttempts` would exceed 3 | Req 7.10–7.11 |
-| `reconnecting`/`polling` | `POLL_RESULT{status running}` (attempts == 3, i.e. already polling) | `polling` (unchanged; next poll in 3 s) | Req 7.11 |
-| `polling` | `POLL_RESULT{status terminal}` | `terminal` | Req 7.7 |
-| `polling` | `POLL_RUN_NOT_FOUND` / `POLL_NETWORK_ERROR` | `unavailable` | Req 7.8 |
-| `reconnecting` | `POLL_RUN_NOT_FOUND` / `POLL_NETWORK_ERROR` | `unavailable` | Req 7.8 |
-| `terminal` | any event | `terminal` | absorbing: a terminal Run_State never leaves terminal (re-running starts a fresh reducer instance from `idle`) |
+| `starting` | `START_FAILED` | `unavailable` | Req 7.5 |
+| `notReady` (`retriedOnce: false`) | `NOT_READY_RETRY_TIMER_FIRED` | `notReady` (`retriedOnce: true`) | the controller re-sends the POST |
+| `notReady` (`retriedOnce: true`) | `NOT_READY_RETRY_RESULT { result }` | `running`/`busy`/`rateLimited` when `result` is `START_OK`/`START_BUSY`/`START_RATE_LIMITED`; `unavailable` for any other `result` (including a second `START_NOT_READY`) | Req 7.12 |
+| `running`, `reconnecting`, `polling` | `STREAM_PHASE` / `STREAM_PROGRESS` | same kind, `phase`/`progress` updated | Req 6.8–6.9 |
+| `running`, `reconnecting`, `polling` | `STREAM_HEARTBEAT` | unchanged (same object) | Req 6.13 |
+| `running`, `reconnecting`, `polling` | `STREAM_DONE` | `terminal` | Req 6.10–6.11 |
+| `running` | `STREAM_ERROR` | `reconnecting` (`failedAttempts: 1`, `delayMs: 2000`) | the controller closes the stream and sends `GET /seances/:id` (Req 7.6) |
+| `reconnecting` | `STREAM_ERROR` | `reconnecting` (`failedAttempts` 2 with `delayMs` 4000, then 3 with 8000), or `polling` from `failedAttempts: 3` | Req 7.10–7.11 |
+| `reconnecting`, `polling` | `POLL_RESULT { run: running }` | same kind, `phase`/`progress` updated from `run` when present, `failedReads: 0` | Req 7.8, 7.10–7.11 |
+| `running` | `POLL_RESULT` | unchanged, except a terminal `run` gives `terminal` | |
+| `reconnecting`, `polling`, `running` | `POLL_RESULT { run: terminal }` | `terminal` | Req 7.7 |
+| `reconnecting` | `RECONNECT_TIMER_FIRED` | `reconnecting` (unchanged; the controller opens a new `EventSource`) | — |
+| `reconnecting` | `RECONNECT_OPENED` | `running` (failure count reset) | Req 7.13 |
+| `reconnecting`, `polling` | `POLL_NETWORK_ERROR` (network, parse, `NOT_READY`, any other failed read) | same kind with `failedReads` + 1 while `failedReads` is 0 or 1; `unavailable` when `failedReads` is 2 (the 3rd failure in a row) | Req 7.8 |
+| `reconnecting`, `polling` | `POLL_RUN_NOT_FOUND` | `unavailable` at once. A 404 means the worker no longer knows the run (for example after a restart), so retrying cannot help | Req 7.8 |
+| `terminal` | any event | `terminal` | absorbing: a terminal Run_State never leaves terminal (the panel remounts the tracker, see below) |
 | `unavailable` | any event | `unavailable` | absorbing within one followed Run |
 
-### `use-run-tracker.ts`: the thin hook
+Any event not listed for the current state returns the same state.
+
+### `use-run-tracker.ts`: the controller and the thin hook
 
 ```ts
+export interface RunTrackerApi {
+  startSeance: (baseUrl: string, entryId: string) => Promise<WorkerResult<StartResponse>>;
+  getRun: (baseUrl: string, runId: string) => Promise<WorkerResult<RunStatusResponse>>;
+}
 export interface RunTrackerDeps {
-  fetchImpl: typeof fetch;
+  api: RunTrackerApi;                                  // default: client.ts (global fetch)
   openEventSource: (runId: string) => EventSource;
   setTimeout: (fn: () => void, ms: number) => unknown;
   clearTimeout: (handle: unknown) => void;
+  now: () => number;                                   // reserved; the controller has no deadline and does not read it
 }
+export function createRunTrackerController(baseUrl: string, entryId: string, deps: RunTrackerDeps): RunTrackerController;
+// RunTrackerController: getState, subscribe, holdSeance, watchBusyRun, dispose
 export function useRunTracker(baseUrl: string, entryId: string, deps?: Partial<RunTrackerDeps>): {
   state: RunState;
   holdSeance: () => void;
@@ -275,7 +295,23 @@ export function useRunTracker(baseUrl: string, entryId: string, deps?: Partial<R
 };
 ```
 
-The hook contains no branching logic of its own beyond "translate a browser/network callback into a `RunEvent` and dispatch it"; every decision (which state to move to, when to schedule a timer, when to stop) lives in `reducer.ts`. Timers and the `EventSource` constructor are injected (defaulting to `globalThis.setTimeout`/`clearTimeout`/`(id) => new EventSource(...)`), which is what lets `reducer.test.ts` and `use-run-tracker.test.ts` run under `vitest` with fake timers and a fake `EventSource` instead of real network I/O.
+`createRunTrackerController` is a plain function with no React and no DOM. It makes no decisions of its own: after each dispatch it looks at the new reducer state and runs what that state asks for (the POST, the NOT_READY repeat, the stream, the re-read-then-reconnect cycle, the 3 s poll). Every decision (which state to move to, when to stop) lives in `reducer.ts`. A side effect is replaced only when the state's effect key changes, and late async results of a replaced effect are dropped. `useRunTracker` is a thin wrapper that creates the controller in an effect, mirrors its state into `useState`, and disposes it on unmount. `deps` are injected, which lets `use-run-tracker.test.ts` run under `vitest` with a fake `api`, a fake `EventSource`, and fake timers instead of real network I/O.
+
+Controller rules:
+
+- `GET /seances/:id` results map to `POLL_RESULT { run }`, `POLL_RUN_NOT_FOUND` (404 `RUN_NOT_FOUND`), or `POLL_NETWORK_ERROR`. A `NOT_READY` on `GET /seances/:id` (and every other error) maps to `POLL_NETWORK_ERROR`: it counts as one failed read and is not repeated at once.
+- `POST /seances` results map to start outcome events. When `Retry-After` is missing or invalid, the fallback wait is 5 s for `BUSY` and 60 s for `RATE_LIMITED` (`NOT_READY` uses the client's 5 s default).
+- Before each reconnect the controller sends `GET /seances/:id` (SSE does not replay), then waits `delayMs`, then opens the new stream. A tolerated failed read (reducer stays in `reconnecting`) does not stall the cycle: the reconnect timer is still armed and the stream is opened after `delayMs`. In `polling`, a tolerated failed read leaves the 3 s timer running.
+- There is no client-side deadline. Polling continues until the reducer reaches `terminal` or `unavailable`.
+- `terminal` and `unavailable` are absorbing, so `SeancePanel` remounts the tracker (a React `key` bump) when the visitor presses "Hold séance" after either state, and starts the new run from the fresh `idle` state.
+
+**Read-failure tolerance (specified behaviour).** While `reconnecting` or `polling`, a failed `GET /seances/:id` (a network error, `NOT_READY`, or an unparsable body) is tolerated. The state moves to `unavailable` only after 3 failed reads in a row, and any successful read (`POLL_RESULT`, running or terminal) resets the count. A 404 `RUN_NOT_FOUND` is the exception and moves to `unavailable` at once. The 3-in-a-row rule gives a blip of up to about 6 s during the poll fallback (two 3 s intervals) before live tracking ends.
+
+### Live run timings and late-joined streams
+
+Measured by the deployed worker's full smoke test on 30 Nov: `bec` takes about 40 s, `bec-planted` about 97 s, and the worker timeout is 300 s. A run emits about 60 `progress` events, at most 2 per second. The progress copy therefore never promises less than about 2 minutes: "A séance usually finishes in under 2 minutes, but it can take longer." (`DURATION_COPY`, one wording for every entry). The reducer keeps only the latest progress and returns the same state object for an event that changes nothing, so the event rate needs no throttling.
+
+A stream may start mid-run with no `building` phase (the smoke test saw discovery, witness, replay). The reducer accepts any phase first. The panel shows the current phase on connect and marks other phases by position only ("current", "earlier phase"), and never claims that an earlier phase was seen.
 
 ### Honesty statement placement
 
@@ -290,7 +326,10 @@ Covered above under `next.config.ts`. `NEXT_PUBLIC_WORKER_URL` is read in exactl
 - Focus styles: a global `:focus-visible` outline (2px, high-contrast against the dark theme) in `globals.css`, applied to links, the "Hold séance" button, and the watch-busy-run action (Requirement 11.5).
 - Keyboard: all interactive elements are native `<a>`/`<button>`, so tab order and activation are free; no `onClick`-only `<div>`.
 - 375 px: `DiffView`, `AutopsyView`'s source `<pre>`, and the calldata rows get `overflow-x: auto` inside a fixed-width container; the page body itself has no horizontal overflow.
-- `aria-live="polite"` region in `SeancePanel` that is updated with one sentence on every `STREAM_PHASE` and every terminal transition (Requirement 6.12), separate from the visual phase/progress display so repeated progress ticks don't spam the live region (progress counts are not announced, only phase changes and terminal status, matching "each change of Run_Phase and each terminal Run_Status" literally).
+- Heading levels: the entry page has one `<h1>` (entry name) and an `<h2>` per step ("1. Autopsy", "2. Resurrection", "3. Séance"). The panel's own heading "Séance" in `SeancePanelView` is an `<h3>` (`aria-labelledby="seance-heading"`) under "3. Séance"; report headings inside the panel are also `<h3>`. Headings never skip a level.
+- `aria-live="polite"` region in `SeancePanelView` that announces phase changes and terminal statuses only (Requirement 6.12; also "The worker is starting" and the unavailable sentence). The phase, progress counts, and every other run text sit outside the live region, so repeated progress ticks do not spam it.
+- The "Hold séance" button is disabled in the `starting`, `notReady`, `running`, `reconnecting`, and `polling` states (Requirement 6.7), and enabled otherwise. After `terminal` or `unavailable` it restarts the tracker (see "`use-run-tracker.ts`").
+- Report shown under the run state (`pickReport`): the run's own report on `succeeded`; the `busy` state's `cachedReport`; otherwise the Cached_Report from `GET /entries/<id>/report`; otherwise the Static_Data Report. This is how the panel supplies the report for `unavailable`.
 
 ### Theme tokens
 
@@ -362,7 +401,7 @@ For any `SeanceReport` value that satisfies the structural shape of the Report_S
 
 ### Property 3: Run_Tracker reconnect/backoff/poll-fallback invariants
 
-For any sequence of `RunEvent`s applied to the reducer starting from `running`, (a) the reducer never throws, (b) the number of consecutive failed Reconnect_Attempts recorded in the state only resets to 0 on a `RECONNECT_OPENED` event, (c) each `STREAM_ERROR` while `reconnecting` increases `failedAttempts` by exactly 1 and doubles `delayMs` up to the sequence 2000, 4000, 8000, (d) once `failedAttempts` would exceed 3 the state becomes `polling` and no further `delayMs`-based reconnect is scheduled, and (e) once the state is `terminal` or `unavailable`, no subsequent event changes it.
+For any sequence of `RunEvent`s applied to the reducer starting from `running`, (a) the reducer never throws, (b) the number of consecutive failed Reconnect_Attempts recorded in the state only resets to 0 on a `RECONNECT_OPENED` event, (b2) `failedReads` increases by exactly 1 on each `POLL_NETWORK_ERROR` while `reconnecting` or `polling`, the 3rd in a row gives `unavailable`, `POLL_RESULT` resets it to 0, and `STREAM_ERROR` leaves it unchanged, (c) each `STREAM_ERROR` while `reconnecting` increases `failedAttempts` by exactly 1 and doubles `delayMs` up to the sequence 2000, 4000, 8000, (d) once `failedAttempts` would exceed 3 the state becomes `polling` and no further `delayMs`-based reconnect is scheduled, and (e) once the state is `terminal` or `unavailable`, no subsequent event changes it.
 
 **Validates: Requirements 7.6, 7.7, 7.8, 7.10, 7.11, 7.13**
 
@@ -376,13 +415,16 @@ For any sequence of `STREAM_PHASE`/`STREAM_PROGRESS`/`STREAM_ERROR`/`POLL_RESULT
 
 | Condition | Web_App behaviour | Requirement |
 |---|---|---|
-| `GET /entries` non-200, network error, or unparsable body | Graveyard_Page falls back to Static_Data for `bec` and `bec-planted`, shows unavailable note | 1.5, 1.6 |
+| `GET /entries` non-200, network error, or unparsable body | Graveyard_Page falls back to Static_Data for `bec` and `bec-planted`, shows the unavailable note "Live séances are unavailable. The counts shown are from build-time data." | 1.5, 1.6 |
+| `GET /entries` 200 | Graveyard_Page lists the worker's entries and shows the live-list note "Entries and counts are from the worker's cached reports." (`LIVE_NOTE` in `LiveGraveyard.tsx`) | 1.5 |
 | `GET /entries/<id>/report` non-200/network/unparsable | Séance step keeps the Static_Data Report already shown; no Cached_Report replaces it | 6.1–6.3, 7.5 |
 | `POST /seances` → `BUSY` | `busy` state; show `cachedReport` or Static_Data Report; offer watch action if `busy.runId` present | 7.1–7.3 |
 | `POST /seances` → `RATE_LIMITED` (`ip-requests`/`ip-starts`/`global-daily`) | `rateLimited` state; scope sentence + `Retry-After` | 7.4 |
 | `POST /seances` → `RATE_LIMITED` (any other scope, e.g. future codes) | `rateLimited` state with the generic "too many requests" sentence | 7.14 |
-| `POST /seances`/any request → `NOT_READY` | `notReady` state; "The worker is starting"; auto-repeat once after `Retry-After`; on second failure → `unavailable` | 7.12 |
-| `EventSource.onerror` | close stream, `GET /seances/:id`; terminal → show result; running + attempts < 3 → backoff reconnect (2/4/8 s); running + attempts == 3 → 3 s polling; 404/network → `unavailable` | 7.6–7.11 |
+| `POST /seances` → `NOT_READY` | `notReady` state; "The worker is starting"; auto-repeat once after `Retry-After`; on second failure → `unavailable` | 7.12 |
+| `GET /seances/:id` → `NOT_READY`, or any other failed GET while `reconnecting`/`polling` | treated as a poll network error: one failed read; the 3rd in a row → `unavailable` (see "`use-run-tracker.ts`") | 7.8 |
+| Stream joined mid-run (first event is not `building`) | current phase shown on connect; no earlier phase claimed | 6.14 |
+| `EventSource.onerror` | close stream, `GET /seances/:id`; terminal → show result; running + attempts < 3 → backoff reconnect (2/4/8 s); running + attempts == 3 → 3 s polling; 404 → `unavailable`; a failed read (network/parse/`NOT_READY`) is tolerated until 3 in a row → `unavailable` | 7.6–7.11 |
 | Run ends `failed`/`timed-out` | Fixed_Message_Table sentence for `error.code` (fallback `INTERNAL` for unknown codes); `TIMEOUT` gets the extra warm-up sentence; last Cached_Report/Static_Data Report shown; button re-enabled | 8.1–8.6 |
 | Any worker error body | Only `error.code`/`details.scope`/`Retry-After`/`busy`/`cachedReport` cross out of `client.ts`; raw `message`, status line, and body are never rendered | 7.9 |
 | Static_Data file missing/invalid/non-schema-valid, or Planted_Change not found exactly once | Build fails with an error naming the file | 9.3–9.6, 3.6 |
@@ -395,7 +437,7 @@ For any sequence of `STREAM_PHASE`/`STREAM_PROGRESS`/`STREAM_ERROR`/`POLL_RESULT
 - `reducer.test.ts`: one example per terminal `Run_Status` (`succeeded`/`failed`/`timed-out`), `BUSY` with and without `busy.runId`, `RATE_LIMITED` for each of `ip-requests`/`ip-starts`/`global-daily`, `NOT_READY` then success and `NOT_READY` then a second failure, a stream error recovered via polling, a stream error ending in 404, the 2 s/4 s/8 s backoff sequence, and the switch to 3 s polling after 3 failures (Requirement 12.1, 12.2).
 - `static-data.test.ts`: loads the real files and asserts the two documented `ReportView`-relevant fixtures (counts 8081/56/184/0, `totalCalls` 8321, `firstExorcismFuzzOrdinal` 82, one `batchTransfer` exorcism at line 257 for `bec`; counts 7792/52/191/35, `totalCalls` 8070, `firstExorcismFuzzOrdinal` 7, one `batchTransfer` exorcism and one `transferFrom` port bug for `bec-planted`) (Requirement 12.4, 12.5); a cwd case (the loader finds all files when `cwd` is `web/`, the vitest cwd under `pnpm --filter web exec vitest`); a wrong-cwd case (`cwd` set to an unrelated temp directory) asserting the error names the missing file and the cwd (Requirements 9.12, 12.12); a missing-file case using a temp copy with one file deleted, asserting the thrown error names the file (Requirement 12.6); validates both real reports against `seance-report.schema.json` with `ajv` (Requirement 12.8).
 - `planted-port.test.ts`: asserts the Planted_Port differs from the Golden_Port by exactly the removal of line 85 of the real `port.golden.sol` (Requirement 12.7).
-- `errors.test.ts`: asserts the Web_App's `Fixed_Message_Table` equals, code for code, the `fixedMessage()` output importable from `worker/src/errors.ts` for every code in Requirement 8.2 (Requirement 12.11) — this is a plain object-equality unit test, not a property, since the mapping is a fixed finite table.
+- `errors.test.ts`: asserts the Web_App's `Fixed_Message_Table` equals, code for code, the `FIXED_MESSAGES` entries of `worker/src/errors.ts` for every code in Requirement 8.2 (Requirement 12.11). The test reads `worker/src/errors.ts` as text and parses the table, because importing it would pull engine runtime modules into web's `tsc` program. It is a plain equality unit test, not a property, since the mapping is a fixed finite table.
 - `engine-import-guard.test.ts`: static source-text check that every engine import outside `src/data/planted-port.ts` is `import type` (Requirement 9.9, 12.10).
 - `no-engine-leak.build.ts`: run by `pnpm --filter web check:bundle` (`vitest --run --config vitest.bundle.config.ts`) after `pnpm --filter web build`, and kept out of the default `pnpm --filter web test` so tests pass on a clean checkout with no `.next`. It greps the emitted client JS for the identifier `plantAllowanceBug` and the string `expected exactly one allowance decrement`, asserting neither appears (Requirement 9.10, 12.9). A missing `.next/static` fails with a message to run `pnpm --filter web build` first. The scanner itself is unit-tested on synthetic directories in `no-engine-leak.test.ts`, which does run in the default test run. This is a build-artifact check, not a property, because there is one build output to check, not a varying input space.
 - `client.test.ts`: example tests with mocked `fetch` for each documented response shape (200, `BUSY`, `RATE_LIMITED` ×4 scopes, `NOT_READY`, malformed body → `parse` error), asserting only the documented fields cross into `WorkerClientError`.

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AutopsyView } from "../../../components/AutopsyView.tsx";
-import { ClassBadge, type Classification } from "../../../components/ClassBadge.tsx";
 import { DiffView } from "../../../components/DiffView.tsx";
 import { HonestyStatement } from "../../../components/HonestyStatement.tsx";
+import { SeancePanel } from "../../../components/SeancePanel.tsx";
+import { workerBaseUrl } from "../../../config/worker-base-url.ts";
 import { loadStaticData } from "../../../data/static-data.ts";
 import { lineDiff } from "../../../diff/line-diff.ts";
 
@@ -12,7 +13,6 @@ export const dynamicParams = false;
 const ENTRY_IDS = ["bec", "bec-planted"] as const;
 type EntryId = (typeof ENTRY_IDS)[number];
 
-const CLASS_ORDER: Classification[] = ["match", "reason-modernised", "exorcised", "port-bug"];
 
 function isEntryId(id: string): id is EntryId {
   return (ENTRY_IDS as readonly string[]).includes(id);
@@ -79,20 +79,7 @@ export default async function EntryPage({ params }: PageProps) {
 
       <section aria-labelledby="step-seance">
         <h2 id="step-seance">3. Séance</h2>
-        <p role="note">Live séances are unavailable. The summary below is the build-time report.</p>
-        <ul aria-label="Séance counts">
-          {CLASS_ORDER.map((c) => (
-            <li key={c}>
-              <ClassBadge classification={c} />: {report.counts[c]}
-            </li>
-          ))}
-        </ul>
-        <p>Total calls: {report.totalCalls}</p>
-        <p>
-          {report.firstExorcismFuzzOrdinal === null
-            ? "No exorcism was found."
-            : `First exorcism at fuzz call ${report.firstExorcismFuzzOrdinal}.`}
-        </p>
+        <SeancePanel entryId={id} baseUrl={workerBaseUrl} staticReport={report} />
       </section>
     </main>
   );

@@ -151,13 +151,15 @@ Out of scope: user-submitted contracts, accounts, any write to the worker other 
 4. THE Séance step SHALL provide a button labelled "Hold séance".
 5. WHEN the visitor activates "Hold séance", THE Séance step SHALL send `POST /seances` with the body `{ "entryId": "<id>" }` and the header `Content-Type: application/json`.
 6. WHEN `POST /seances` returns HTTP 202, THE Séance step SHALL open the Event_Stream of the returned Run_Id.
-7. WHILE a Run has the Run_Status `running`, THE Séance step SHALL disable the "Hold séance" button.
+7. WHILE a séance is starting, the worker is starting (Requirement 7.12), or a Run has the Run_Status `running` (including while the Event_Stream reconnects or the Poll_Fallback runs), THE Séance step SHALL disable the "Hold séance" button.
 8. WHEN a `phase` event arrives, THE Séance step SHALL show the Run_Phase of the event, using the labels building, discovery, witness, and replay.
 9. WHEN a `progress` event arrives, THE Séance step SHALL show `calls`, `fuzzCalls`, and the four `counts` values of the event.
 10. WHEN a `done` event with `status` `succeeded` arrives, THE Séance step SHALL close the Event_Stream and SHALL show the Report of the event with the Report_View.
 11. WHEN a `done` event with `status` `failed` or `timed-out` arrives, THE Séance step SHALL close the Event_Stream and SHALL show the message of Requirement 8 for the `error.code` of the event.
 12. THE Séance step SHALL announce each change of Run_Phase and each terminal Run_Status to assistive technology through a live region.
 13. THE Séance step SHALL ignore `heartbeat` events without changing the shown state.
+14. WHEN the first event of an Event_Stream is a `phase` or `progress` event of a Run_Phase other than building, THE Séance step SHALL show that Run_Phase as the current phase and SHALL NOT state that any earlier Run_Phase was seen.
+15. WHILE a Run has the Run_Status `running`, THE Séance step SHALL show the text "A séance usually finishes in under 2 minutes, but it can take longer."
 
 ### Requirement 7: Busy, rate limit, not ready, and unavailable states
 
@@ -172,10 +174,10 @@ Out of scope: user-submitted contracts, accounts, any write to the worker other 
 5. IF a Worker request ends in Live_Unavailable, THEN THE Séance step SHALL show the Static_Data Report or the last Cached_Report and SHALL state that live séances are unavailable right now.
 6. WHEN the Event_Stream raises an error, THE Run_Tracker SHALL close the Event_Stream and request `GET /seances/<runId>` and SHALL set the Run_State from the returned `status`, `phase`, and `progress`, because the Event_Stream does not replay missed events.
 7. WHEN `GET /seances/<runId>` returns HTTP 200 with a terminal `status` after an Event_Stream error or during the Poll_Fallback, THE Séance step SHALL close the Event_Stream and SHALL show the Report or the error message of that response.
-8. IF `GET /seances/<runId>` returns 404 `RUN_NOT_FOUND` or ends in a network failure after an Event_Stream error or during the Poll_Fallback, THEN THE Séance step SHALL close the Event_Stream, SHALL show the last Cached_Report or the Static_Data Report, and SHALL state that live séances are unavailable right now.
+8. IF `GET /seances/<runId>` returns 404 `RUN_NOT_FOUND`, or 3 consecutive requests of `GET /seances/<runId>` fail (a network failure, a Not_Ready_Response, or a response that does not parse) with no successful response in between, after an Event_Stream error or during the Poll_Fallback, THEN THE Séance step SHALL close the Event_Stream, SHALL show the last Cached_Report or the Static_Data Report, and SHALL state that live séances are unavailable right now. A 404 is not tolerated, because it means the worker no longer knows the Run.
 9. THE Séance step SHALL show no Worker `error.message` text that is absent from the Fixed_Message_Table, no HTTP status line, no stack trace, and no raw response body.
-10. WHEN `GET /seances/<runId>` returns HTTP 200 with the `status` `running` after an Event_Stream error and fewer than 3 Reconnect_Attempts have failed, THE Run_Tracker SHALL open a new Event_Stream after the delay of the next Reconnect_Attempt (2 s, 4 s, then 8 s).
-11. WHEN `GET /seances/<runId>` returns HTTP 200 with the `status` `running` after 3 failed Reconnect_Attempts, THE Run_Tracker SHALL request `GET /seances/<runId>` every 3 s until the returned `status` is terminal or a request ends under Requirement 7.8.
+10. WHEN `GET /seances/<runId>` returns HTTP 200 with the `status` `running` after an Event_Stream error and fewer than 3 Reconnect_Attempts have failed, THE Run_Tracker SHALL open a new Event_Stream after the delay of the next Reconnect_Attempt (2 s, 4 s, then 8 s). A request of `GET /seances/<runId>` that fails under Requirement 7.8 without ending the live view (fewer than 3 in a row) SHALL NOT change that delay or skip the Reconnect_Attempt.
+11. WHEN `GET /seances/<runId>` returns HTTP 200 with the `status` `running` after 3 failed Reconnect_Attempts, THE Run_Tracker SHALL request `GET /seances/<runId>` every 3 s until the returned `status` is terminal or a request ends under Requirement 7.8. A failed request that does not yet end under Requirement 7.8 SHALL NOT stop the 3 s requests, and any HTTP 200 response (`running` or terminal) SHALL reset the count of consecutive failed requests to 0.
 12. IF a request of the Séance step returns a Not_Ready_Response, THEN THE Séance step SHALL show the text "The worker is starting", SHALL repeat the same request once after the `Retry-After` wait, and, IF the repeated request does not succeed, SHALL show the last Cached_Report or the Static_Data Report and SHALL state that live séances are unavailable right now.
 13. WHEN an Event_Stream opens after a Reconnect_Attempt, THE Run_Tracker SHALL reset the count of failed Reconnect_Attempts to 0.
 14. IF `POST /seances` returns a Rate_Limit_Response with any other scope, THEN THE Séance step SHALL state that too many requests were made and SHALL show the `Retry-After` wait in seconds.
@@ -258,7 +260,7 @@ Out of scope: user-submitted contracts, accounts, any write to the worker other 
 8. THE Web_App test suite SHALL include a test that validates both `graveyard/bec/seance-report.json` and `worker/seeds/bec-planted.json` against the Report_Schema.
 9. THE Web_App test suite or build SHALL include a check that the Client_Bundle contains neither the identifier `plantAllowanceBug` nor the text "expected exactly one allowance decrement".
 10. THE Web_App test suite SHALL include a test that every import of the engine in `web/` outside the Data_Loader planting module is an `import type`.
-11. THE Web_App test suite SHALL include a test that the Fixed_Message_Table equals the Worker `fixedMessage` of each code in Requirement 8.2.
+11. THE Web_App test suite SHALL include a test that the Fixed_Message_Table equals the `FIXED_MESSAGES` entry of each code in Requirement 8.2 in `worker/src/errors.ts`, read as source text.
 12. THE Web_App test suite SHALL include a test that the Data_Loader finds all Static_Data files when the working directory is `web/`, and a test that the Data_Loader fails with an error naming the missing file and the working directory when the working directory is another directory.
 
 ### Requirement 13: Scope boundary

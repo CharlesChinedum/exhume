@@ -159,103 +159,103 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.8_
     - _Design: Vercel project settings and release order_
 
-- [ ] 7. Report view component
+- [x] 7. Report view component
   - Owner: automation (spec-task-execution)
-  - [~] 7.1 Implement `ReportView`
+  - [x] 7.1 Implement `ReportView`
     - Create `web/src/components/ReportView.tsx` with `ReportViewProps { report: SeanceReport }` (type-only engine import). It shows the four counts with `ClassBadge` and the Class_Explanations of Requirement 4.2, `totalCalls`, `firstExorcismFuzzOrdinal` or "no exorcism was found", each exorcism (function, Shrunk_Sequence with each call's function, sender, value, calldata, and the site `id` and `location.line` or "unattributed"), each port bug (function, `differingFields`, Shrunk_Sequence), the "not shrunk" mark with `unshrunkReason`, and the "no findings" text for empty lists.
     - Read only fields that are in the Report_Schema. Calldata and code use the monospace stack and scroll inside their container.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.11, 11.2, 11.3_
     - _Design: Report view_
 
-  - [~] 7.2 Write `ReportView` tests against both real reports
+  - [x] 7.2 Write `ReportView` tests against both real reports
     - `web/src/components/ReportView.test.tsx` with `renderToStaticMarkup`. `bec` report: counts 8081, 56, 184, 0; `totalCalls` 8321; `firstExorcismFuzzOrdinal` 82; one `batchTransfer` exorcism whose site line is 257. `bec-planted` report: counts 7792, 52, 191, 35; `totalCalls` 8070; `firstExorcismFuzzOrdinal` 7; one `batchTransfer` exorcism and one `transferFrom` port bug. Also: an empty-findings report, an `unshrunk` finding, a `null` `firstExorcismFuzzOrdinal`, and an "unattributed" site. Each class has a text label and a symbol.
     - _Requirements: 4.1, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 12.4, 12.5_
     - _Design: Testing Strategy_
 
-  - [~] 7.3 Write the property test for `ReportView`
+  - [x] 7.3 Write the property test for `ReportView`
     - In `web/src/components/ReportView.property.test.tsx`, fast-check, 100 runs or more, tagged `// Feature: web-ui, Property 2: Report_View renders any schema-valid report without error`. Generator: a hand-written `fc.record` builder for `SeanceReport`, using the real reports as a structural template, varying counts, `totalCalls`, `firstExorcismFuzzOrdinal` (including `null`), list lengths, shrunk and unshrunk findings, and site present, absent, or unattributed. Check with `ajv` that generated reports validate against the Report_Schema, then that rendering does not throw and the four rendered counts equal the report's counts.
     - **Property 2: Report_View renders any schema-valid report without error**
     - **Validates: Requirements 4.10**
 
-- [ ] 8. Worker client and fixed message table
+- [x] 8. Worker client and fixed message table
   - Owner: automation (spec-task-execution)
-  - [~] 8.1 Implement `web/src/worker/errors.ts` (Fixed_Message_Table)
+  - [x] 8.1 Implement `web/src/worker/errors.ts` (Fixed_Message_Table)
     - A table keyed by the codes `TIMEOUT`, `HANDLER_FAULT`, `BUILD_FAILED`, `BYTECODE_MISMATCH`, `SOLC_MISSING`, `REPORT_WRITE_FAILED`, `ACCEPTANCE_FAILED`, `SEANCE_FAILED`, `MISSING_INPUT`, `INVALID_INPUT`, `AUTOPSY_REJECTED`, `SHUTTING_DOWN`, `INTERNAL`, with sentences equal to `fixedMessage(code)` of `worker/src/errors.ts`. `messageFor(code)` falls back to the `INTERNAL` sentence for any other code. `TIMEOUT` also yields the sentence "The worker is warming up, try again in a few minutes."
     - The table is a literal in `web/` (the browser bundle must not import `worker/src`). The test in 8.3 pins it to the worker.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 7.9_
     - _Design: Worker client, Error Handling_
 
-  - [~] 8.2 Implement `web/src/worker/client.ts`
+  - [x] 8.2 Implement `web/src/worker/client.ts`
     - `getEntries`, `getEntryReport`, `startSeance`, `getRun`, `openSeanceEvents`, with `WorkerResult<T>` and `WorkerClientError` as in the design. Hand-written type guards validate every body; a shape mismatch becomes `{ kind: "parse" }`. `Retry-After` is parsed with `Number.parseInt` and clamped to 0 or more; `NOT_READY` falls back to 5 s when the header is missing or invalid. Only `error.code`, `error.details.scope`, `retryAfterSeconds`, `busy`, and `cachedReport` cross out of the module. Only the five allowed requests are sent, with no cookie (`credentials: "omit"`). `POST /seances` sends `{ "entryId": "<id>" }` and `Content-Type: application/json`.
     - _Requirements: 1.1, 6.2, 6.5, 7.9, 10.3, 10.4, 10.5, 10.6_
     - _Design: Worker client_
 
-  - [~] 8.3 Write client and message table tests
+  - [x] 8.3 Write client and message table tests
     - `web/src/worker/client.test.ts` with a mocked `fetch`: 200 for each of the four calls, `BUSY` with and without `busy.runId`, `RATE_LIMITED` for `ip-requests`, `ip-starts`, `global-daily`, and another scope, `NOT_READY` with and without a valid `Retry-After`, network failure, and a malformed body. Assert that no `message`, status line, or raw body appears in the returned error, that every request goes to one of the five allowed paths, that `POST /seances` has the exact body and header, and that `credentials` is `omit`.
     - `web/src/worker/errors.test.ts`: the table equals `fixedMessage(code)` imported from `../../../worker/src/errors.ts` for each of the 13 codes; an unknown code returns the `INTERNAL` sentence; `TIMEOUT` returns the warm-up text.
     - _Requirements: 7.9, 8.2, 8.3, 8.4, 10.5, 12.11_
     - _Design: Testing Strategy_
 
-- [ ] 9. Run-state reducer
+- [x] 9. Run-state reducer
   - Owner: automation (spec-task-execution)
-  - [~] 9.1 Implement `web/src/run-tracker/reducer.ts`
+  - [x] 9.1 Implement `web/src/run-tracker/reducer.ts`
     - Pure `runTrackerReducer(state, event)` with the states `idle`, `starting`, `busy`, `rateLimited`, `notReady`, `running`, `reconnecting`, `polling`, `terminal`, `unavailable` and the events of the design's transition table. Reconnect delays 2000, 4000, 8000 ms; after 3 failed Reconnect_Attempts the state is `polling` with a 3000 ms poll interval; `RECONNECT_OPENED` resets the count; `terminal` and `unavailable` are absorbing. A `NOT_READY` response repeats the request once, and a second failure gives `unavailable`. The reducer has a closed union with an exhaustive `never` check.
     - Export constants `RECONNECT_DELAYS_MS = [2000, 4000, 8000]` and `POLL_INTERVAL_MS = 3000`.
     - _Requirements: 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.13, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.10, 7.11, 7.12, 7.13, 7.14, 8.5, 8.6_
     - _Design: Run_Tracker reducer_
 
-  - [~] 9.2 Write the reducer example tests
+  - [x] 9.2 Write the reducer example tests
     - `web/src/run-tracker/reducer.test.ts`: a terminal state for each of `succeeded`, `failed`, `timed-out`; busy with and without `busy.runId` (the watch action only works with a run id); rate limit for `ip-requests`, `ip-starts`, `global-daily`, and another scope; `NOT_READY` then success, and `NOT_READY` then a second failure (one repeat only); a stream drop recovered by `GET /seances/:id` (terminal); a stream drop then `RUN_NOT_FOUND`, and then a network error (both give `unavailable`); the delays 2 s, 4 s, 8 s in order; the switch to polling at 3 s after 3 failed attempts; reset of the failure count on `RECONNECT_OPENED`; `heartbeat` leaves the state unchanged; a failed or timed-out run enables the button again.
     - _Requirements: 6.13, 7.1, 7.2, 7.3, 7.4, 7.6, 7.7, 7.8, 7.10, 7.11, 7.12, 7.13, 7.14, 8.6, 12.1, 12.2_
     - _Design: Testing Strategy_
 
-  - [~] 9.3 Write the reducer property tests
+  - [x] 9.3 Write the reducer property tests
     - `web/src/run-tracker/reducer.property.test.ts`, fast-check, 100 runs or more each. Property 3 (tag `// Feature: web-ui, Property 3: Run_Tracker reconnect/backoff/poll-fallback invariants`): over arbitrary event sequences from `running`, the reducer never throws, the failure count resets only on `RECONNECT_OPENED`, each stream error while reconnecting adds exactly 1 to the count and gives delays 2000, 4000, 8000, the count above 3 gives `polling`, and `terminal` and `unavailable` never change. Property 4 (tag `// Feature: web-ui, Property 4: Reconnect equivalence`): any sequence of non-terminal events followed by `STREAM_DONE` with data D ends in the same state as a single `STREAM_DONE` with D from `running`.
     - **Property 3: Run_Tracker reconnect/backoff/poll-fallback invariants**
     - **Validates: Requirements 7.6, 7.7, 7.8, 7.10, 7.11, 7.13**
     - **Property 4: Reconnect equivalence (model-based)**
     - **Validates: Requirements 12.3**
 
-- [ ] 10. Run hook, séance panel, and live wiring
+- [x] 10. Run hook, séance panel, and live wiring
   - Owner: automation (spec-task-execution)
-  - [~] 10.1 Implement `web/src/run-tracker/use-run-tracker.ts`
+  - [x] 10.1 Implement `web/src/run-tracker/use-run-tracker.ts`
     - A thin hook that wires the reducer to `client.ts`, an injected `EventSource` factory, and injected `setTimeout` and `clearTimeout` (defaults are the globals). It contains no decision logic of its own: it turns callbacks into events and runs the timers and requests that the reducer's state asks for. It closes the event stream on every terminal state and on error, and cleans up on unmount.
     - _Requirements: 6.5, 6.6, 7.6, 7.10, 7.11, 7.12, 10.5, 10.6_
     - _Design: use-run-tracker.ts_
 
-  - [~] 10.2 Write hook tests with fakes
+  - [x] 10.2 Write hook tests with fakes
     - `web/src/run-tracker/use-run-tracker.test.ts`: drive the hook's exported controller (a plain function the hook wraps, so no jsdom is needed) with a fake `EventSource`, a fake `fetch`, and fake timers. Check: `POST /seances` is sent only after `holdSeance()`, plus exactly one automatic repeat after `NOT_READY`; a stream drop requests `GET /seances/:id`, then reconnects after 2 s, 4 s, 8 s, then polls every 3 s; the stream is closed on terminal states.
     - _Requirements: 7.6, 7.10, 7.11, 7.12, 10.6, 12.2_
     - _Design: use-run-tracker.ts, Testing Strategy_
 
-  - [~] 10.3 Implement `SeancePanel` (client component)
+  - [x] 10.3 Implement `SeancePanel` (client component)
     - Create `web/src/components/SeancePanel.tsx` with `"use client"`. It shows the Static_Data Report of the entry at once (Requirement 6.1), requests `GET /entries/<id>/report` on mount and shows the returned Cached_Report with `generatedAt` and `source` (6.2, 6.3), has the "Hold séance" button (disabled while the run is `running`; enabled again after `failed` or `timed-out`), shows the phase labels building, discovery, witness, replay, the `calls`, `fuzzCalls`, and four `counts` values of each progress event, `ReportView` for a succeeded run, the Fixed_Message_Table sentence (plus the warm-up text for `TIMEOUT`) for failed and timed-out runs together with the last Cached_Report or Static_Data Report, the busy state with the `Retry-After` seconds, the cached report or Static_Data Report, and the watch action when `busy.runId` exists, the rate-limit sentences of Requirement 7.4 and 7.14 with the `Retry-After` seconds, the text "The worker is starting", and the unavailable note with the last report. A polite `aria-live` region announces each phase change and each terminal status, not progress ticks.
     - When `baseUrl` is `undefined` (Static_Only_Mode), it renders the Static_Data Report and the unavailable note and sends no request.
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13, 7.1, 7.2, 7.3, 7.4, 7.5, 7.9, 7.12, 7.14, 8.1, 8.4, 8.5, 8.6, 10.8_
     - _Design: Components and Interfaces, Accessibility_
 
-  - [~] 10.4 Wire the panel and the live entries list into the pages
+  - [x] 10.4 Wire the panel and the live entries list into the pages
     - In `web/src/app/graveyard/[id]/page.tsx`, replace the placeholder Séance step with `SeancePanel`, passing the entry id, the Static_Data Report (the Bec_Report for `bec`, the Planted_Report for `bec-planted`), and the worker base URL. The page stays a server component.
     - Create `web/src/components/LiveGraveyard.tsx` (client component) that requests `GET /entries` once, renders `GraveyardList` with the returned entries in the order returned (including `lastReport.counts` when available), and falls back to the static entries and the unavailable note on a `NOT_READY` response, a network failure, a non-200 response, or an unparsable body. `web/src/app/page.tsx` renders `LiveGraveyard` with the static entries as the initial and fallback data.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 6.1, 6.2, 9.2, 10.3, 10.5_
     - _Design: Architecture, Configuration_
 
-  - [~] 10.5 Write panel and live-list tests
+  - [x] 10.5 Write panel and live-list tests
     - `web/src/components/SeancePanel.test.tsx` with `renderToStaticMarkup` of a presentational `SeancePanelView` that takes a Run_State and static props (the hook is not needed): Static_Data Report visible at once; button disabled in `running`; phase label and progress values; succeeded shows the report counts; failed and timed-out show the fixed sentence and the report; `TIMEOUT` shows the warm-up text; busy with a `runId` shows the watch action and without it does not; each rate-limit scope sentence; "The worker is starting"; unavailable note; no `error.message` text, status line, or stack trace in any state; live region text for a phase change and a terminal status.
     - `web/src/components/LiveGraveyard.test.tsx`: the presentational view shows server entries in the returned order with counts or "no cached report"; the fallback shows the two static entries and the note.
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 6.1, 6.7, 6.8, 6.9, 6.12, 7.1, 7.2, 7.4, 7.9, 7.12, 7.14, 8.1, 8.4, 8.5, 8.6_
     - _Design: Testing Strategy_
 
-- [ ] 11. Accessibility and 375 px pass
+- [x] 11. Accessibility and 375 px pass
   - Owner: automation (spec-task-execution)
-  - [~] 11.1 Run the checks and fix only what fails (no redesign)
+  - [x] 11.1 Run the checks and fix only what fails (no redesign)
     - Add `web/src/a11y/a11y.test.ts` that checks the rendered markup of both pages for: exactly one `<h1>` and a non-empty `<title>` per page; every interactive element is a native `<a>` or `<button>`; no element with `onClick` and no role; a text marker and a symbol for each class; the contrast ratio of `--fg` on `--bg` and of badge text on badge background is at least 4.5:1 (computed from the token values in `globals.css`); `globals.css` has a `:focus-visible` rule and `overflow-x: auto` for code containers; no `position: fixed` or fixed widths above 375 px on the page container.
     - Fix any failure in the CSS or markup. Do not change the layout or the visual design beyond the fix.
     - The real-browser 375 px and keyboard check is part of task 15.
     - _Requirements: 11.2, 11.3, 11.4, 11.5, 11.6, 11.7_
     - _Design: Accessibility, Theme tokens_
 
-- [~] 12. Checkpoint - Web app complete before release
+- [x] 12. Checkpoint - Web app complete before release
   - Owner: automation (spec-task-execution)
   - From a clean state, run `NEXT_PUBLIC_WORKER_URL=https://exhume-worker.fly.dev pnpm --filter web build`, then `pnpm --filter web check:bundle` (`plantAllowanceBug` not in client chunks), then `pnpm --filter web typecheck` and `pnpm --filter web test`. All must pass, including the import guard.
   - Confirm `web/` has no copy of Static_Data or the Report_Schema, no API route, no cookie, and no script tag other than Next.js's own.
