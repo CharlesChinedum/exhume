@@ -11,6 +11,19 @@ Spec: `.kiro/specs/web-ui` (Requirement 14, design section "Vercel project setti
 - First static-only deploy was made with the Vercel CLI from the uncommitted working tree.
 - Checks: `/`, `/graveyard/bec` and `/graveyard/bec-planted` returned 200; `/graveyard/nope` returned 404; no console errors.
 
+### Task 15 browser check (live séance on production)
+- Performed by the user (Claude Code), 1 Dec 2026 08:37 UTC, on `https://exhume-ecru.vercel.app/graveyard/bec`.
+- Steps: Hold séance, then the live phase and counts were shown, then "Séance finished."
+- Final report: match 7763, reason-modernised 54, exorcised 184, port-bug 0; 8001 calls; first exorcism at fuzz call 2.
+- No console errors. Worker version: `1702e38`.
+- Afterwards `GET /entries` showed `bec` with `lastReport` source `run`.
+- CORS allowed the production origin (the live séance ran from the production host).
+- **Result: PASS.**
+- Not recorded: `bec-planted` live run, busy state in two tabs, unavailable fallback by blocking the worker URL, live check at 375 px, run duration.
+
+### Worker smoke test against production
+- Full smoke test of worker `1702e38` with `--origin https://exhume-ecru.vercel.app`, 1 Dec 2026 09:08 UTC: 19 passed, 0 failed, 1 skipped, CORS preflight 204. See `worker/findings/deploy-smoke-2-1702e38.md`.
+
 ## 1. Vercel project settings
 
 | Setting | Value |

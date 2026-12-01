@@ -668,6 +668,16 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081926103
+      },
+      {
+        "executionId": "688d83bb-3a8d-40d3-b1ff-acd015c60bb4",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796114892445
+      },
+      {
+        "executionId": "688d83bb-3a8d-40d3-b1ff-acd015c60bb4",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796114942540
       }
     ],
     "16. Final checkpoint": [
@@ -675,6 +685,11 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081926224
+      },
+      {
+        "executionId": "0f9bc10a-7dc6-4f7d-ba5b-220320d82c10",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796116691925
       }
     ],
     "1. Build spike: prove `next build` accepts the out-of-root engine import": [
@@ -745,6 +760,13 @@
         "executionId": "468906c0-0597-4a75-9c29-5a74cc3af7d3",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796111943995
+      }
+    ],
+    "15. Release: end-to-end check in the browser against the live worker": [
+      {
+        "executionId": "688d83bb-3a8d-40d3-b1ff-acd015c60bb4",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796114942592
       }
     ]
   }

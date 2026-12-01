@@ -292,9 +292,9 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - Verify as in `worker/RELEASE.md` section 2: `fly config show -a exhume-worker`, and `curl https://exhume-worker.fly.dev/healthz` shows `version` equal to `git rev-parse --short HEAD`. Wait 30 minutes after the Machine is ready before holding a full séance (`worker/RELEASE.md` section 3).
     - _Requirements: 14.5, 14.6, 14.7_
 
-- [ ] 15. Release: end-to-end check in the browser against the live worker
+- [x] 15. Release: end-to-end check in the browser against the live worker
   - Owner: User (Claude Code). The Kiro automation does not run this.
-  - [~] 15.1 Walk through the checklist at the Production_Host
+  - [x] 15.1 Walk through the checklist at the Production_Host
     - Graveyard page `/`: both entries are listed from the worker with counts, the planted-bug label is on `bec-planted`, and no unavailable note is shown.
     - Entry page `/graveyard/bec`: Autopsy shows line 257 marked; Resurrection shows the diff with `+`, `-` markers; the Honesty_Statement appears twice; the cached report shows counts 8081/56/184/0 at once.
     - Entry page `/graveyard/bec-planted`: the planted diff has one removed line (line 85), and the planted label is shown.
@@ -306,7 +306,7 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - Report each failed item to the automation as a bug to fix.
     - _Requirements: 1.2, 1.3, 1.5, 2.5, 3.3, 6.1, 6.7, 6.8, 6.9, 6.10, 7.1, 7.2, 7.5, 11.3, 11.4, 11.5, 14.8_
 
-- [~] 16. Final checkpoint
+- [-] 16. Final checkpoint
   - Owner: automation (spec-task-execution)
   - Confirm with the user that every item of task 15.1 passed and the Production_Host is final. Re-run `pnpm --filter web build`, then `pnpm --filter web check:bundle`, then `pnpm --filter web typecheck` and `pnpm --filter web test`.
   - Ensure all tests pass, ask the user if questions arise.
