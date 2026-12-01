@@ -280,7 +280,7 @@ Out of scope: user-submitted contracts, accounts, any write to the worker other 
 
 1. THE Vercel_Project SHALL be named `exhume`.
 2. THE Vercel_Project SHALL use the root directory `web/`, SHALL have "Include files outside of the root directory in the Build Step" enabled, and SHALL use the Node.js version 24.x.
-3. THE Vercel_Project SHALL have the environment variable `NEXT_PUBLIC_WORKER_URL` set to `https://exhume-worker.fly.dev` for the environments that build.
+3. THE Vercel_Project SHALL have the environment variable `NEXT_PUBLIC_WORKER_URL` set to `https://exhume-worker.fly.dev` for the Production environment, which is the only environment that builds (the Web_App is deployed with the Vercel CLI and `vercel --prod`, with no Git connection and no preview deployment).
 4. THE Release_Procedure SHALL deploy the Web_App to the Vercel_Project before the Worker is redeployed.
 5. THE Release_Procedure SHALL, after the first deployment, set `ALLOWED_ORIGIN` of the Worker to `https://<Production_Host>,http://localhost:3000` and redeploy the Worker once.
 6. THE Release_Procedure SHALL use the Production_Host of the Vercel_Project in `ALLOWED_ORIGIN` and SHALL NOT use a per-deployment URL, a preview URL, or a wildcard.

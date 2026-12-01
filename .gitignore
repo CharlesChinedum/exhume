@@ -17,3 +17,4 @@ seance-out/
 .env*
 !.env.example
 worker/dist/
+.vercel/

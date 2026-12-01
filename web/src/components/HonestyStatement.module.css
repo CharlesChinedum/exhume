@@ -1,0 +1,9 @@
+.honesty {
+  border-left: 3px solid var(--accent, currentColor);
+  padding: 0.25rem 0.75rem;
+  margin: 1rem 0;
+}
+
+.honesty p {
+  margin: 0.25rem 0;
+}

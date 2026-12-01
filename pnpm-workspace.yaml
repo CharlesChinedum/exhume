@@ -1,5 +1,6 @@
 packages:
   - engine
   - worker
+  - web
 allowBuilds:
   esbuild: false

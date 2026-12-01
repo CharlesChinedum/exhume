@@ -1,0 +1,30 @@
+.diff {
+  overflow-x: auto;
+  max-width: 100%;
+  font-family: var(--mono-font-stack, monospace);
+  border: 1px solid var(--border, currentColor);
+}
+
+.row {
+  display: block;
+  white-space: pre;
+  min-width: max-content;
+}
+
+.marker {
+  display: inline-block;
+  width: 2ch;
+  user-select: none;
+}
+
+.add {
+  background: rgba(60, 200, 110, 0.18);
+}
+
+.remove {
+  background: rgba(240, 80, 90, 0.18);
+}
+
+.same {
+  background: transparent;
+}

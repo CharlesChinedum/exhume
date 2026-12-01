@@ -41,7 +41,7 @@ flowchart TD
 web/
   package.json            # name "web" (so `pnpm --filter web ...` works), private
   tsconfig.json            # strict, verbatimModuleSyntax, extends nothing shared (standalone, like engine/worker)
-  next.config.ts            # NEXT_PUBLIC_WORKER_URL check, externalDir + outputFileTracingRoot (see "Build spike result")
+  next.config.ts            # NEXT_PUBLIC_WORKER_URL check, outputFileTracingRoot (see "Build spike result")
   vitest.config.ts
   src/
     app/
@@ -75,7 +75,9 @@ web/
       HonestyStatement.tsx
       ClassBadge.tsx
     bundle-check/
-      no-engine-leak.test.ts    # Requirement 9.9/9.10/12.9: greps the built client bundle
+      scanner.ts                # findLeaks + markers (no vitest import)
+      no-engine-leak.test.ts    # scanner self-check on synthetic directories (default test run)
+      no-engine-leak.build.ts   # Requirement 9.9/9.10/12.9: greps the built client bundle; run by `pnpm --filter web check:bundle`
 ```
 
 `web/package.json` adds `web` as a third pnpm-workspace member (`pnpm-workspace.yaml` already globs by directory name listed explicitly, so it needs the new line `- web`).
@@ -85,41 +87,38 @@ web/
 ```ts
 import type { NextConfig } from "next";
 import path from "node:path";
-
-// process.cwd() is web/ under `pnpm --filter web ...` and on Vercel with root directory web/.
-const repoRoot = path.resolve(process.cwd(), "..");
-
-function checkWorkerUrl(): void {
-  const raw = process.env.NEXT_PUBLIC_WORKER_URL;
-  const isBuild = process.env.NEXT_PHASE === "phase-production-build";
-  if (!isBuild) return; // `next dev` runs in Static_Only_Mode when unset (Requirement 10.8)
-  if (raw === undefined || raw === "" || !/^https:\/\//.test(raw)) {
-    throw new Error(
-      `next.config.ts: NEXT_PUBLIC_WORKER_URL must be set to an https:// URL for \`next build\` (got ${JSON.stringify(raw ?? null)}).`,
-    );
-  }
+import { assertWorkerUrl } from "./config/worker-url.ts";
+// Next.js sets process.env.NEXT_PHASE only after it has loaded this file during
+// `next build`, so the phase argument is the reliable signal here.
+export default function config(phase: string): NextConfig {
+  assertWorkerUrl(
+    process.env.NEXT_PUBLIC_WORKER_URL,
+    phase === "phase-production-build" || process.env.NEXT_PHASE === "phase-production-build",
+  );
+  return {
+    outputFileTracingRoot: path.resolve(process.cwd(), ".."),
+  };
 }
-checkWorkerUrl();
-
-const nextConfig: NextConfig = {
-  outputFileTracingRoot: repoRoot, // lets the build trace ../graveyard and ../worker/seeds inputs
-  experimental: { externalDir: true }, // allows the relative import of ../engine/src TS; kept only if the spike shows it is needed
-};
-export default nextConfig;
 ```
 
-`outputFileTracingRoot` only affects what Next.js traces for the deployment output. `next.config.ts` is evaluated with `process.cwd()` equal to `web/`, so `path.resolve(process.cwd(), "..")` is the repository root. The exact option set (`experimental.externalDir`, `turbopack.root`, `outputFileTracingRoot`) is whatever the build spike (task 1) shows is needed; the result is recorded in "Build spike result" below.
+Deviation from the original design (task 3.1): `next.config.ts` exports a function `config(phase)` and detects the build with `phase === "phase-production-build"`. The earlier plan checked only `process.env.NEXT_PHASE`, but Next.js sets that variable after the config file has loaded, so a `NEXT_PHASE`-only check never fired and an unset `NEXT_PUBLIC_WORKER_URL` did not fail the build. `assertWorkerUrl` (in `web/config/worker-url.ts`) throws for an unset, empty, or non-`https://` value when the build flag is true. The `NEXT_PHASE` comparison is kept as a secondary condition. `next.config.ts` is evaluated with `process.cwd()` equal to `web/`, so `path.resolve(process.cwd(), "..")` is the repository root (so the build traces `../graveyard` and `../worker/seeds`). `outputFileTracingRoot` only affects what Next.js traces for the deployment output. `experimental.externalDir` and `turbopack.root` are not needed (see "Build spike result").
 
 ### Build spike result
 
-Filled in by task 1 of `tasks.md`. Until then this subsection is a placeholder.
+Recorded by task 1.2 of `tasks.md`.
 
-- Next.js version:
-- Options needed in `next.config.ts` (`experimental.externalDir`, `turbopack.root`, `outputFileTracingRoot`, other):
-- Bundler used by `next build` (Turbopack or webpack):
-- Result of the out-of-root import `../../engine/src/seance/planting.ts` (value import of `plantAllowanceBug`):
-- Result of `pnpm --filter web build` from a clean state:
-- Fallback needed (yes or no; if yes, the user decides before any further work):
+- Next.js version: 16.4.6.
+- Options needed in `next.config.ts`: only `outputFileTracingRoot: path.resolve(process.cwd(), "..")`. `experimental.externalDir` and `turbopack.root` are not needed.
+- Bundler used by `next build`: Turbopack (the default in Next.js 16; the build banner reads `Next.js 16.4.6 (Turbopack)`).
+- Result of the out-of-root import `../../engine/src/seance/planting.ts` (value import of `plantAllowanceBug`): accepted. Compile and the TypeScript step both pass, and the prerendered page shows `1 line removed`.
+- Result of `pnpm --filter web build` from a clean state (`web/.next` and `web/node_modules/.cache` deleted, `NEXT_PUBLIC_WORKER_URL=https://exhume-worker.fly.dev`): passes, with routes `/` and `/_not-found` prerendered as static. `cd web && pnpm build` from a clean state passes with the same output.
+- Fallback needed (yes or no): no.
+
+Observations that constrain the rest of the design:
+
+- **`web/tsconfig.json` is rewritten by Next.js on build.** `jsx` becomes `react-jsx`, `allowJs` and `esModuleInterop` are added, and `.next/dev/types/**/*.ts` is added to `include`. The design therefore does not require `jsx: "preserve"`; `react-jsx` is the accepted value and the file is committed in the form Next.js writes.
+- **`allowImportingTsExtensions` is required.** `planted-port.ts` imports `../../../engine/src/seance/planting.ts` with the `.ts` extension, which `tsc` rejects without this option (it is valid because `noEmit` is true).
+- **`@types/diff` is dropped.** It is a deprecated stub, because `diff` 9 ships its own types. With it removed, `pnpm --filter web typecheck` passes on a module that imports `diffLines` from `diff`, and the clean build still passes. `web/package.json` therefore lists `diff` as a dependency and no `@types/diff`. The design has no dependency table and the requirements do not mention `@types/diff`, so nothing else changes.
 
 ### Loader path resolution
 
@@ -398,7 +397,7 @@ For any sequence of `STREAM_PHASE`/`STREAM_PROGRESS`/`STREAM_ERROR`/`POLL_RESULT
 - `planted-port.test.ts`: asserts the Planted_Port differs from the Golden_Port by exactly the removal of line 85 of the real `port.golden.sol` (Requirement 12.7).
 - `errors.test.ts`: asserts the Web_App's `Fixed_Message_Table` equals, code for code, the `fixedMessage()` output importable from `worker/src/errors.ts` for every code in Requirement 8.2 (Requirement 12.11) — this is a plain object-equality unit test, not a property, since the mapping is a fixed finite table.
 - `engine-import-guard.test.ts`: static source-text check that every engine import outside `src/data/planted-port.ts` is `import type` (Requirement 9.9, 12.10).
-- `no-engine-leak.test.ts`: runs after `next build` (or against a committed sample of `.next/static`), greps the emitted client JS for the identifier `plantAllowanceBug` and the string `expected exactly one allowance decrement`, asserting neither appears (Requirement 9.10, 12.9). This is a build-artifact check, not a property, because there is one build output to check, not a varying input space.
+- `no-engine-leak.build.ts`: run by `pnpm --filter web check:bundle` (`vitest --run --config vitest.bundle.config.ts`) after `pnpm --filter web build`, and kept out of the default `pnpm --filter web test` so tests pass on a clean checkout with no `.next`. It greps the emitted client JS for the identifier `plantAllowanceBug` and the string `expected exactly one allowance decrement`, asserting neither appears (Requirement 9.10, 12.9). A missing `.next/static` fails with a message to run `pnpm --filter web build` first. The scanner itself is unit-tested on synthetic directories in `no-engine-leak.test.ts`, which does run in the default test run. This is a build-artifact check, not a property, because there is one build output to check, not a varying input space.
 - `client.test.ts`: example tests with mocked `fetch` for each documented response shape (200, `BUSY`, `RATE_LIMITED` ×4 scopes, `NOT_READY`, malformed body → `parse` error), asserting only the documented fields cross into `WorkerClientError`.
 - `ReportView.test.ts`: example tests against the two real report fixtures (same assertions as `static-data.test.ts`, rendered), plus an empty-findings case and an `unshrunk` case.
 
@@ -418,13 +417,15 @@ Each property test is tagged `// Feature: web-ui, Property N: <title>` and confi
 | Root directory | `web/` |
 | Include files outside the root directory in the Build Step | On |
 | Node.js version | 24.x |
-| Environment variable | `NEXT_PUBLIC_WORKER_URL = https://exhume-worker.fly.dev` (Production and Preview — Preview origins are not added to the worker's `ALLOWED_ORIGIN`, so a preview deployment runs in Static_Only_Mode for live features per Requirement 14.8, which is acceptable since previews are not the submission target) |
+| Environment variable | `NEXT_PUBLIC_WORKER_URL = https://exhume-worker.fly.dev` (Production only. The release uses the Vercel CLI route, `vercel --prod` from the repository root with no Git connection, so no preview deployment is ever built; a Preview build would fail by design without the variable, and preview origins are not added to the worker's `ALLOWED_ORIGIN`) |
 | Framework preset | Next.js (auto-detected) |
+
+**Pre-release checks** (before step 1): `pnpm --filter web build`, then `pnpm --filter web check:bundle`; `pnpm --filter web typecheck` and `pnpm --filter web test` run separately and need no build.
 
 **Release order** (Requirement 14.4–14.7):
 
-1. Create the Vercel project `exhume` with the settings above and deploy `web/` (static-only is fine at this point; the worker's `ALLOWED_ORIGIN` does not yet include the production host, so `SeancePanel` runs in the unavailable-note fallback).
-2. Note the project's Production_Host (the stable `exhume...vercel.app` domain Vercel assigns to the project, not a per-deployment preview URL).
+1. Create the Vercel project `exhume` with the settings above using the Vercel CLI from the repository root (`vercel link` with root directory `web`, `vercel env add`, then `vercel --prod`; no Git connection, no push needed; steps in `web/RELEASE.md` section 3) and deploy `web/` (static-only is fine at this point; the worker's `ALLOWED_ORIGIN` does not yet include the production host, so `SeancePanel` runs in the unavailable-note fallback).
+2. Note the project's Production_Host (the stable `exhume...vercel.app` domain Vercel assigns to the project, not a per-deployment URL; it is the `Aliased:` line of the `vercel --prod` output).
 3. The maintainer updates `worker/fly.toml`'s `[env] ALLOWED_ORIGIN` to `"https://<Production_Host>,http://localhost:3000"` and runs, by hand, from the repository root:
    ```sh
    fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)
