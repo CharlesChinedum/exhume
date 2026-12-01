@@ -18,3 +18,4 @@ seance-out/
 !.env.example
 worker/dist/
 .vercel/
+.vitest/

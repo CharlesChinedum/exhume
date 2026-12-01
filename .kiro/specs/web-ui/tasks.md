@@ -262,19 +262,19 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
   - Report to the user that the code is ready for the release tasks.
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. Release: set the worker URL in Vercel and deploy the full site
-  - [~] 13.1 Prepare the release steps
+- [x] 13. Release: set the worker URL in Vercel and deploy the full site
+  - [x] 13.1 Prepare the release steps
     - Owner: automation (spec-task-execution)
     - Update `web/RELEASE.md` with the exact steps for this release: confirm `NEXT_PUBLIC_WORKER_URL=https://exhume-worker.fly.dev` for Production (set at project creation in task 6.2; set it now if it is missing), commit and push, deploy to production, and the check that `/` still shows the unavailable note until the worker is redeployed.
     - _Requirements: 14.3, 14.4_
     - _Design: Vercel project settings and release order_
 
-  - [~] 13.2 Set the variable and deploy
+  - [x] 13.2 Set the variable and deploy
     - **Owner: User (Claude Code).** The Kiro automation does not run this.
     - In the Vercel project `exhume`, confirm or set `NEXT_PUBLIC_WORKER_URL = https://exhume-worker.fly.dev` for Production. Push the commit of task 12 and deploy to production. Confirm the Production_Host is unchanged from task 6.2.
     - _Requirements: 14.3, 14.4, 14.8_
 
-- [ ] 14. Release: redeploy the worker with the production origin
+- [x] 14. Release: redeploy the worker with the production origin
   - [x] 14.1 Prepare the worker config change and the command
     - Owner: automation (spec-task-execution)
     - Edit `worker/fly.toml` `[env] ALLOWED_ORIGIN` to `"https://exhume-ecru.vercel.app,http://localhost:3000"`. The Production_Host `https://exhume-ecru.vercel.app` was given by the user in task 6.2 (`exhume.vercel.app` was taken); it is the stable production domain: no per-deployment URL, no preview URL, no wildcard. Use that exact value; never guess another.
@@ -285,7 +285,7 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - _Requirements: 14.5, 14.6, 14.7_
     - _Design: Vercel project settings and release order_
 
-  - [~] 14.2 Commit and redeploy the worker
+  - [x] 14.2 Commit and redeploy the worker
     - **Owner: User (Claude Code).** The user runs the `fly` commands.
     - Commit the `worker/fly.toml` change, check `git status --short` prints nothing, then run from the repository root:
       `fly deploy . --config worker/fly.toml --ha=false --build-arg WORKER_VERSION=$(git rev-parse --short HEAD)`
@@ -306,7 +306,7 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - Report each failed item to the automation as a bug to fix.
     - _Requirements: 1.2, 1.3, 1.5, 2.5, 3.3, 6.1, 6.7, 6.8, 6.9, 6.10, 7.1, 7.2, 7.5, 11.3, 11.4, 11.5, 14.8_
 
-- [-] 16. Final checkpoint
+- [x] 16. Final checkpoint
   - Owner: automation (spec-task-execution)
   - Confirm with the user that every item of task 15.1 passed and the Production_Host is final. Re-run `pnpm --filter web build`, then `pnpm --filter web check:bundle`, then `pnpm --filter web typecheck` and `pnpm --filter web test`.
   - Ensure all tests pass, ask the user if questions arise.

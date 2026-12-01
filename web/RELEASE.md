@@ -24,6 +24,16 @@ Spec: `.kiro/specs/web-ui` (Requirement 14, design section "Vercel project setti
 ### Worker smoke test against production
 - Full smoke test of worker `1702e38` with `--origin https://exhume-ecru.vercel.app`, 1 Dec 2026 09:08 UTC: 19 passed, 0 failed, 1 skipped, CORS preflight 204. See `worker/findings/deploy-smoke-2-1702e38.md`.
 
+### Final checkpoint evidence (task 16)
+- Performed by the user (Claude Code), on `https://exhume-ecru.vercel.app`, 1 Dec 2026 about 09:35 UTC, at a 375 px viewport.
+- `/`: the live list shows worker counts and the cached-reports note (Requirements 1.2, 1.3).
+- `/graveyard/bec-planted`: the planted-bug label, the honesty statement, the removed `allowed[_from][msg.sender]` line in the step-b diff, and Hold séance are present (Requirements 3.3, 3.4).
+- No horizontal overflow at 375 px on `/` and `/graveyard/bec-planted`. Tab reaches Hold séance, which shows a visible 2 px solid focus outline (Requirements 11.4, 11.5).
+- Busy across tabs and the unavailable fallback: accepted as covered by the reducer and hook tests plus smoke step 07 (429 `BUSY` with `busy.runId` and `cachedReport`). No live two-tab or blocked-worker run was recorded.
+- Requirements 13.1 to 13.3 (scope boundary): verified by inspection. No route or control outside scope exists.
+- Requirement 14.2 (include files outside the root directory): not applicable to the CLI route, because the upload is the repository root. The Vercel build read `../graveyard` and `worker/seeds` successfully (the production build passed), which is the evidence the inputs were available. The dashboard checkbox state was not verified.
+- Counts from the last checkpoint run: web 18 files / 270 tests; worker 29 files / 433 passed / 3 skipped; `build` and `check:bundle` pass.
+
 ## 1. Vercel project settings
 
 | Setting | Value |

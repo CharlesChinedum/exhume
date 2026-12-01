@@ -630,6 +630,11 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925941
+      },
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117749813
       }
     ],
     "13.2 Set the variable and deploy": [
@@ -637,6 +642,11 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081925973
+      },
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117750047
       }
     ],
     "14.1 Prepare the worker config change and the command": [
@@ -661,6 +671,11 @@
         "executionId": "3cfe2d12-fefa-4d2d-bb1a-f29f14098e01",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796081926046
+      },
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117750699
       }
     ],
     "15.1 Walk through the checklist at the Production_Host": [
@@ -690,6 +705,11 @@
         "executionId": "0f9bc10a-7dc6-4f7d-ba5b-220320d82c10",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796116691925
+      },
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117748360
       }
     ],
     "1. Build spike: prove `next build` accepts the out-of-root engine import": [
@@ -767,6 +787,20 @@
         "executionId": "688d83bb-3a8d-40d3-b1ff-acd015c60bb4",
         "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
         "timestamp": 1796114942592
+      }
+    ],
+    "13. Release: set the worker URL in Vercel and deploy the full site": [
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117750123
+      }
+    ],
+    "14. Release: redeploy the worker with the production origin": [
+      {
+        "executionId": "3d6a2ef6-1273-41e4-b0ed-6cf4a5502242",
+        "chatSessionId": "sess_aed4713f-cb61-4295-9df0-90845dc44bac",
+        "timestamp": 1796117750793
       }
     ]
   }
