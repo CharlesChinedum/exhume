@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "../src/config.js";
@@ -176,6 +177,15 @@ describe("ALLOWED_ORIGIN", () => {
   it("parses lists with surrounding spaces and drops duplicates", () => {
     const c = loadConfig({ ALLOWED_ORIGIN: " https://a.example , https://b.example:8443,https://a.example " });
     expect(c.allowedOrigins).toEqual(["https://a.example", "https://b.example:8443"]);
+  });
+  it("accepts the ALLOWED_ORIGIN value set in fly.toml", () => {
+    const toml = readFileSync(new URL("../fly.toml", import.meta.url), "utf8");
+    const value = /^\s*ALLOWED_ORIGIN\s*=\s*"([^"]*)"/m.exec(toml)?.[1];
+    expect(value).toBe("https://exhume-ecru.vercel.app,http://localhost:3000");
+    expect(loadConfig({ ALLOWED_ORIGIN: value }).allowedOrigins).toEqual([
+      "https://exhume-ecru.vercel.app",
+      "http://localhost:3000",
+    ]);
   });
 });
 

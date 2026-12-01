@@ -275,7 +275,7 @@ Implementation language is TypeScript (strict, Node 24, pnpm workspace, vitest, 
     - _Requirements: 14.3, 14.4, 14.8_
 
 - [ ] 14. Release: redeploy the worker with the production origin
-  - [~] 14.1 Prepare the worker config change and the command
+  - [x] 14.1 Prepare the worker config change and the command
     - Owner: automation (spec-task-execution)
     - Edit `worker/fly.toml` `[env] ALLOWED_ORIGIN` to `"https://exhume-ecru.vercel.app,http://localhost:3000"`. The Production_Host `https://exhume-ecru.vercel.app` was given by the user in task 6.2 (`exhume.vercel.app` was taken); it is the stable production domain: no per-deployment URL, no preview URL, no wildcard. Use that exact value; never guess another.
     - Add the exact command to `web/RELEASE.md` and give it to the user in the report:

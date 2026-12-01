@@ -650,7 +650,7 @@ swap_size_mb = 512                  # top-level, not inside [[vm]]
 
 [env]
   PORT = "8080"
-  ALLOWED_ORIGIN = "http://localhost:3000"
+  ALLOWED_ORIGIN = "https://exhume-ecru.vercel.app,http://localhost:3000"
   GRAVEYARD_DIR = "/app/graveyard"
   SEEDS_DIR = "/app/seeds"
   DATA_DIR = "/data"
