@@ -6,7 +6,7 @@ Dig up a dead pre-0.8 Solidity contract, port it to 0.8, and hold a séance that
 
 ## The story in one paragraph
 
-In April 2018 the BeautyChain token (BEC, `0xC5d105E63711398aF9bbff092d4B6769C82F793D`) died when `batchTransfer` overflowed. Line 257 of its source, `uint256 amount = uint256(cnt) * _value;`, multiplies without an overflow check, so a huge `_value` wraps `amount` to a small number and the balance check passes. Solidity 0.8 checks arithmetic by default. Exhume takes the original mainnet bytecode and a hand-written 0.8 port of the source, runs both side by side on the same inputs, and shows every place they differ. The only differences should be the ones that 0.8's checks cause.
+In April 2018 the BeautyChain token (BEC, `0xC5d105E63711398aF9bbff092d4B6769C82F793D`) died when `batchTransfer` overflowed. Line 257 of its source, `uint256 amount = uint256(cnt) * _value;`, multiplies without an overflow check, so a huge `_value` wraps `amount` to a small number, the balance check passes, and each receiver is credited `_value` tokens that never existed. Solidity 0.8 checks arithmetic by default. Exhume takes the original mainnet bytecode and a hand-written 0.8 port of the source, runs both side by side on the same inputs, and shows every place they differ. The only differences should be the ones that 0.8's checks cause.
 
 ## How it works
 
