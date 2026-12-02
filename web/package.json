@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "gallery:panel": "vitest --run --config vitest.gallery.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
     "check:bundle": "vitest --run --config vitest.bundle.config.ts"

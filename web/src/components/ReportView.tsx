@@ -1,9 +1,13 @@
 import type { Finding, SeanceReport } from "../../../engine/src/seance/types.ts";
 import { ClassBadge, type Classification } from "./ClassBadge.tsx";
+import type { VerdictEntry } from "../report/verdict.ts";
+import { Verdict } from "./Verdict.tsx";
 import styles from "./ReportView.module.css";
 
 export interface ReportViewProps {
   report: SeanceReport;
+  /** Plain entry fields for the verdict line. Optional. */
+  entry?: VerdictEntry;
 }
 
 export const CLASS_EXPLANATION: Record<Classification, string> = {
@@ -114,9 +118,10 @@ function FindingList({
   );
 }
 
-export function ReportView({ report }: ReportViewProps) {
+export function ReportView({ report, entry }: ReportViewProps) {
   return (
     <div className={styles.report}>
+      <Verdict report={report} entry={entry} />
       <ul className={styles.counts} aria-label="Divergence counts">
         {CLASS_ORDER.map((cls) => (
           <li key={cls} className={styles.count} data-class={cls}>

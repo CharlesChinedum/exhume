@@ -6,6 +6,7 @@ import type { CachedReportPayload } from "../worker/types.ts";
 import { runErrorMessages } from "../worker/errors.ts";
 import { ClassBadge, type Classification } from "./ClassBadge.tsx";
 import { ReportView } from "./ReportView.tsx";
+import type { VerdictEntry } from "../report/verdict.ts";
 import styles from "./SeancePanel.module.css";
 
 /* ------------------------------------------------------------------ copy -- */
@@ -223,6 +224,8 @@ export interface SeancePanelViewProps {
   /** The worker's cached report, once fetched. */
   cached?: CachedReportPayload | null;
   cacheStatus: CacheStatus;
+  /** Plain entry fields for the verdict line. */
+  entry?: VerdictEntry;
   onHold?: () => void;
   onWatch?: () => void;
 }
@@ -290,7 +293,7 @@ export function SeancePanelView(props: SeancePanelViewProps) {
           Generated at {cached.generatedAt}, source: {cached.source}.
         </p>
       ) : null}
-      <ReportView report={report} />
+      <ReportView report={report} entry={props.entry} />
     </section>
   );
 }

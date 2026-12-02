@@ -101,7 +101,16 @@ export default async function EntryPage({ params }: PageProps) {
       </section>
       <section id="seance" className={styles.step} aria-labelledby="step-seance">
         <h2 id="step-seance">III. Séance</h2>
-        <SeancePanel entryId={id} baseUrl={workerBaseUrl} staticReport={report} />
+        <SeancePanel
+          entryId={id}
+          baseUrl={workerBaseUrl}
+          staticReport={report}
+          entry={{
+            name: entry.name,
+            causeOfDeath: entry.causeOfDeath,
+            plantedBugDemonstration: entry.plantedBugDemonstration,
+          }}
+        />
       </section>
     </main>
   );

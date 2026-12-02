@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { SeanceReport } from "../../../engine/src/seance/types.ts";
+import type { VerdictEntry } from "../report/verdict.ts";
 import { useRunTracker } from "../run-tracker/use-run-tracker.ts";
 import { getEntryReport } from "../worker/client.ts";
 import type { CachedReportPayload } from "../worker/types.ts";
@@ -12,16 +13,18 @@ export interface SeancePanelProps {
   /** From `workerBaseUrl`. `undefined` means Static_Only_Mode: no request, no button. */
   baseUrl: string | undefined;
   staticReport: SeanceReport;
+  /** Plain data only: name, causeOfDeath, plantedBugDemonstration. */
+  entry?: VerdictEntry;
 }
 
-export function SeancePanel({ entryId, baseUrl, staticReport }: SeancePanelProps) {
+export function SeancePanel({ entryId, baseUrl, staticReport, entry }: SeancePanelProps) {
   if (baseUrl === undefined) {
-    return <SeancePanelView state={{ kind: "idle" }} staticReport={staticReport} cacheStatus="static-only" />;
+    return <SeancePanelView state={{ kind: "idle" }} staticReport={staticReport} cacheStatus="static-only" entry={entry} />;
   }
-  return <LiveSeancePanel entryId={entryId} baseUrl={baseUrl} staticReport={staticReport} />;
+  return <LiveSeancePanel entryId={entryId} baseUrl={baseUrl} staticReport={staticReport} entry={entry} />;
 }
 
-function LiveSeancePanel({ entryId, baseUrl, staticReport }: SeancePanelProps & { baseUrl: string }) {
+function LiveSeancePanel({ entryId, baseUrl, staticReport, entry }: SeancePanelProps & { baseUrl: string }) {
   const [cached, setCached] = useState<CachedReportPayload | null>(null);
   const [cacheStatus, setCacheStatus] = useState<CacheStatus>("loading");
   // Bumped to start over after a terminal or unavailable state, which the reducer treats as final.
@@ -51,6 +54,7 @@ function LiveSeancePanel({ entryId, baseUrl, staticReport }: SeancePanelProps & 
       entryId={entryId}
       baseUrl={baseUrl}
       staticReport={staticReport}
+      entry={entry}
       cached={cached}
       cacheStatus={cacheStatus}
       autoStart={autoStart}
@@ -66,6 +70,7 @@ function TrackedPanel(props: {
   entryId: string;
   baseUrl: string;
   staticReport: SeanceReport;
+  entry?: VerdictEntry;
   cached: CachedReportPayload | null;
   cacheStatus: CacheStatus;
   autoStart: boolean;
@@ -83,6 +88,7 @@ function TrackedPanel(props: {
     <SeancePanelView
       state={state}
       staticReport={props.staticReport}
+      entry={props.entry}
       cached={props.cached}
       cacheStatus={props.cacheStatus}
       onHold={finished ? props.onRestart : holdSeance}

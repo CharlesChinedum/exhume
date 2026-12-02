@@ -225,7 +225,7 @@ describe("accessibility: styles", () => {
       "app/globals.css",
       "app/page.module.css",
       "app/graveyard/[id]/page.module.css",
-      ...["AutopsyView", "ClassBadge", "DiffView", "GraveyardList", "HonestyStatement", "ReportView", "SeancePanel", "SiteHeader", "SiteFooter"].map((n) => `components/${n}.module.css`),
+      ...["AutopsyView", "ClassBadge", "DiffView", "GraveyardList", "HonestyStatement", "ReportView", "SeancePanel", "SiteHeader", "SiteFooter", "Verdict"].map((n) => `components/${n}.module.css`),
     ];
     for (const f of files) {
       const css = read(f);

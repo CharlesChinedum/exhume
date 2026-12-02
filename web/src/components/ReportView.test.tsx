@@ -21,6 +21,19 @@ const section = (markup: string, title: string): string => {
 };
 const items = (markup: string): number => (markup.match(/data-finding=/g) ?? []).length;
 
+describe("ReportView verdict", () => {
+  it("renders before the first count card, with function names in <code>", () => {
+    const e = data.entries.find((x) => x.id === "bec")!;
+    const markup = renderToStaticMarkup(<ReportView report={data.becReport} entry={e} />);
+    const v = markup.indexOf('data-verdict="good"');
+    expect(v).toBeGreaterThan(-1);
+    expect(v).toBeLessThan(markup.indexOf("Divergence counts"));
+    expect(markup).toContain("<code>batchTransfer</code>");
+    expect(markup).toContain("<strong>Verdict: the 0.8 port stops the overflow that killed BeautyChain.</strong>");
+    expect(markup).not.toMatch(/<h[1-6][^>]*>[^<]*Verdict/);
+  });
+});
+
 describe("ReportView with the real bec report", () => {
   const markup = render(data.becReport);
   it("shows the four counts, totalCalls and firstExorcismFuzzOrdinal", () => {
